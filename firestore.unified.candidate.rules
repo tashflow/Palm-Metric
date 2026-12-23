@@ -1004,7 +1004,8 @@ service cloud.firestore {
 
     // 17. /inventoryReconciliations/{orderId}
     match /inventoryReconciliations/{orderId} {
-      allow get, list: if isValidId(orderId) && isAdmin();
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(orderId)
         && isAdmin()
         && !exists(/databases/$(database)/documents/inventoryReconciliations/$(orderId))

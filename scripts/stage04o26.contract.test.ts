@@ -89,13 +89,13 @@ async function main() {
     const candidateRulesPath = path.resolve(process.cwd(), 'firestore.unified.candidate.rules');
     assertEqual(
       fs.statSync(candidateRulesPath).size,
-      54422,
-      'firestore.unified.candidate.rules size matches Stage 04O.48 baseline (54,422 bytes)',
+      54448,
+      'firestore.unified.candidate.rules size matches Stage 04O.53 baseline (54,448 bytes)',
     );
     assertEqual(
       sha256File('firestore.unified.candidate.rules'),
-      '22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9',
-      'firestore.unified.candidate.rules SHA-256 matches Stage 04O.48 baseline',
+      '041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb',
+      'firestore.unified.candidate.rules SHA-256 matches Stage 04O.53 baseline',
     );
     assertEqual(
       sha256File('firebase.emulator.qa.json'),

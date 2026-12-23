@@ -645,7 +645,7 @@ async function main() {
     const candidateSha = sha256File(candidateRulesPath);
     assertEqual(
       candidateSha,
-      '22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9',
+      '041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb',
       'firestore.unified.candidate.rules SHA-256 must match canonical baseline',
     );
 

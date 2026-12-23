@@ -4,8 +4,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const EXPECTED_RULES_FILE = 'firestore.unified.candidate.rules';
-const EXPECTED_RULES_SHA256 = '22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9';
-const EXPECTED_RULES_BYTES = 54422;
+const EXPECTED_RULES_SHA256 = '041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb';
+const EXPECTED_RULES_BYTES = 54448;
 const EMULATOR_HOST = '127.0.0.1';
 const EMULATOR_PORT = 8089;
 const DISPOSABLE_PROJECT_ID = process.env.QA_PROJECT_ID || 'demo-palm-metric-qa';
@@ -198,7 +198,9 @@ async function run() {
       passed: 0,
       failed: 0,
       blocked: 0,
+      evaluationErrors: 0,
     },
+    evaluationErrors: [],
     tests: [],
     fatalError: null,
   };
@@ -223,7 +225,41 @@ async function run() {
     report.baselineVerified = true;
 
     const { rut, fsMod } = loadTestingDeps();
-    const { initializeTestEnvironment, assertSucceeds, assertFails } = rut;
+    const { initializeTestEnvironment, assertSucceeds, assertFails: rawAssertFails } = rut;
+    const EVAL_ERROR_RE =
+      /(null value error|maximum.{0,40}expression|expression.{0,25}limit|evaluation.{0,25}limit|exceeded.{0,40}1,?000|evaluation error|rules evaluation)/i;
+    let currentTestId = null;
+
+    async function assertFails(promise, label = null) {
+      let resolved = false;
+      let resolvedValue;
+      try {
+        resolvedValue = await promise;
+        resolved = true;
+      } catch (err) {
+        const msg = err && err.message ? String(err.message) : String(err);
+        const code = err && err.code ? String(err.code) : '';
+        if (EVAL_ERROR_RE.test(msg)) {
+          const rec = {
+            testId: currentTestId,
+            label,
+            code: code || null,
+            message: msg,
+          };
+          report.evaluationErrors.push(rec);
+          console.log(
+            `[EVAL-ERROR] ${currentTestId || 'unknown'}${label ? ` (${label})` : ''}: ${code || 'error'} — ${msg}`,
+          );
+          throw new Error(
+            `Non-clean DENY (${label || currentTestId || 'assertFails'}): rule evaluation error masked denial: ${msg}`,
+          );
+        }
+        return rawAssertFails(Promise.reject(err));
+      }
+      if (resolved) {
+        return rawAssertFails(Promise.resolve(resolvedValue));
+      }
+    }
     const {
       collection,
       deleteDoc,
@@ -269,6 +305,7 @@ async function run() {
         rulesCondition: meta.rulesCondition,
         note: null,
       };
+      currentTestId = meta.id;
       try {
         const res = await fn();
         if (res && res.blocked) {
@@ -283,6 +320,8 @@ async function run() {
       } catch (err) {
         entry.status = 'FAIL';
         entry.actual = `ERROR: ${err && err.message ? err.message : String(err)}`;
+      } finally {
+        currentTestId = null;
       }
       report.tests.push(entry);
       const tag = entry.status === 'PASS' ? 'PASS' : entry.status === 'BLOCKED' ? 'BLOCKED' : 'FAIL';
@@ -1076,15 +1115,36 @@ async function run() {
       {
         id: 'BND-06',
         category: 'Authorization Boundaries',
-        authState: 'admin vs non-admin',
-        operation: 'LIST admin-only collections',
+        authState: 'token admin & enabled dir admin vs non-admin, unauth, invalid dir admins, invalid doc ID',
+        operation: 'LIST admin-only collections + invalid ID GET /inventoryReconciliations',
         targetPath: '/orderRequests, /orders, /admins, /orderNumbers, /reports, /orderRequestAuditLogs, /inventoryReconciliations',
-        expected: 'ALLOW admin; DENY non-admin',
-        rulesCondition: 'isAdmin()',
+        expected: 'ALLOW token admin & enabled directory admin; DENY non-admin, unauth, invalid directory admins, and invalid ID get',
+        rulesCondition: 'isAdmin() on list; isValidId(orderId) && isAdmin() on get',
       },
       async () => {
         const adm = authCtx(ALLOWLISTED_UID_1, adminTokenClaims);
+        const dirEnabled = authCtx('dir_enabled_01', {
+          email: 'enabled-dir@example.com',
+          email_verified: true,
+          firebase: { sign_in_provider: 'google.com' },
+        });
         const cust = authCtx('cust_a', custAClaims);
+        const anon = unauth();
+        const dirDisabled = authCtx('dir_disabled_01', {
+          email: 'disabled-dir@example.com',
+          email_verified: true,
+          firebase: { sign_in_provider: 'google.com' },
+        });
+        const dirNotAdmin = authCtx('dir_notadmin_01', {
+          email: 'notadmin-dir@example.com',
+          email_verified: true,
+          firebase: { sign_in_provider: 'google.com' },
+        });
+        const dirMalformed = authCtx('dir_malformed_01', {
+          email: 'malformed-dir@example.com',
+          email_verified: true,
+          firebase: { sign_in_provider: 'google.com' },
+        });
         const cols = [
           'orderRequests',
           'orders',
@@ -1096,9 +1156,27 @@ async function run() {
         ];
         for (const c of cols) {
           await assertSucceeds(getDocs(collection(adm, c)));
-          await assertFails(getDocs(collection(cust, c)));
+          await assertSucceeds(getDocs(collection(dirEnabled, c)));
+          await assertFails(getDocs(collection(cust, c)), `cust_a LIST /${c}`);
+          await assertFails(getDocs(collection(anon, c)), `unauth LIST /${c}`);
         }
-        return { actual: 'ALLOW admin; DENY non-admin (7/7 collections)' };
+        for (const [label, ctx] of [
+          ['dir_disabled_01', dirDisabled],
+          ['dir_notadmin_01', dirNotAdmin],
+          ['dir_malformed_01', dirMalformed],
+        ]) {
+          await assertFails(
+            getDocs(collection(ctx, 'inventoryReconciliations')),
+            `${label} LIST /inventoryReconciliations`,
+          );
+        }
+        await assertFails(
+          getDoc(doc(adm, 'inventoryReconciliations', 'invalid.order.id!')),
+          'token admin GET invalid ID /inventoryReconciliations/invalid.order.id!',
+        );
+        return {
+          actual: 'ALLOW token+enabled-dir admin (7/7); DENY cust_a+unauth (7/7), invalid dir admins (3/3), invalid ID get',
+        };
       },
     );
 
@@ -1836,17 +1914,24 @@ async function run() {
     report.summary.passed = report.tests.filter((t) => t.status === 'PASS').length;
     report.summary.failed = report.tests.filter((t) => t.status === 'FAIL').length;
     report.summary.blocked = report.tests.filter((t) => t.status === 'BLOCKED').length;
+    report.summary.evaluationErrors = report.evaluationErrors.length;
 
     fs.mkdirSync(path.dirname(path.resolve(REPORT_PATH)), { recursive: true });
     fs.writeFileSync(path.resolve(REPORT_PATH), JSON.stringify(report, null, 2) + '\n', 'utf8');
 
     console.log(
-      `\nSummary: total=${report.summary.total} passed=${report.summary.passed} failed=${report.summary.failed} blocked=${report.summary.blocked}`,
+      `\nSummary: total=${report.summary.total} passed=${report.summary.passed} failed=${report.summary.failed} blocked=${report.summary.blocked} evaluationErrors=${report.summary.evaluationErrors}`,
     );
     console.log(`JSON report written: ${REPORT_PATH}`);
   }
 
-  if (report.fatalError || report.summary.failed > 0 || report.summary.blocked > 0 || report.summary.total !== 40) {
+  if (
+    report.fatalError ||
+    report.summary.failed > 0 ||
+    report.summary.blocked > 0 ||
+    report.summary.evaluationErrors > 0 ||
+    report.summary.total !== 40
+  ) {
     process.exit(1);
   }
 }

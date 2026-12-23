@@ -2,11 +2,11 @@
   "schemaVersion": "2.0.0",
   "stage": "04O.45",
   "title": "Palm Metric Unified Canonical Firestore Blueprint",
-  "description": "Canonical schema, access-control, and status-lifecycle blueprint grounded directly in firestore.unified.candidate.rules (SHA-256 22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9) and the verified Stage 04O.44B Customer/Admin shared contract. Legacy firebase-blueprint.json and firestore.spark.rules remain archived and unmodified.",
+  "description": "Canonical schema, access-control, and status-lifecycle blueprint grounded directly in firestore.unified.candidate.rules (SHA-256 041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb) and the verified Stage 04O.44B Customer/Admin shared contract. Legacy firebase-blueprint.json and firestore.spark.rules remain archived and unmodified.",
   "canonicalRules": {
     "file": "firestore.unified.candidate.rules",
-    "bytes": 54422,
-    "sha256": "22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9",
+    "bytes": 54448,
+    "sha256": "041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb",
     "defaultRule": "match /{document=**} { allow read, write: if false; }",
     "matchBlockCount": 18,
     "headerCommentNote": "Rules header comment reads '16 PATHS' prior to adding #17 /inventoryReconciliations; actual rule set contains 18 match blocks (#1-#17 including subcollections /orderRequests/{requestId}/auditLogs/{logId}, /orders/{orderId}/auditLogs/{logId}, and /mediaAssets/{assetId}/chunks/{chunkId})."

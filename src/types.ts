@@ -41,6 +41,15 @@ export interface CoffeeOptionsSettings {
   updatedAtMs?: number;
 }
 
+export interface PricingConfigSettings {
+  discountEnabled?: boolean;
+  discountType?: 'percent' | 'fixed';
+  discountValue?: number;
+  discountLabel?: string;
+  taxEnabled?: boolean;
+  taxRatePercent?: number;
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -60,6 +69,7 @@ export interface MenuItem {
   available?: boolean;
   outOfStock?: boolean;
   stockQuantity?: number;
+  stockCount?: number;
   prepTime?: string;
   supportsTemp?: boolean;
   supportsCustomization?: boolean;
@@ -152,10 +162,17 @@ export type OrderRequestStatus =
   | 'pending_review'
   | 'reviewing'
   | 'verified'
-  | 'order_created'
-  | 'approved'
   | 'rejected'
-  | 'cancelled';
+  | 'order_created'
+  | 'unknown';
+
+export const ORDER_REQUEST_STATUSES: OrderRequestStatus[] = [
+  'pending_review',
+  'reviewing',
+  'verified',
+  'rejected',
+  'order_created',
+];
 
 export type LegacyMilkOption = 'none' | 'regular' | 'coconut';
 export type LegacyTemperatureOption = 'Hot' | 'Cold';
@@ -165,11 +182,24 @@ export interface OrderRequestCustomizationSelection {
   optionId: string;
 }
 
+export type OrderRequestReviewStatus =
+  | 'unreviewed'
+  | 'in_review'
+  | 'verified'
+  | 'needs_attention'
+  | 'approved'
+  | 'rejected';
+
+export type OrderReconciliationStatus =
+  | 'reconciliation_completed'
+  | 'inventory_reconciliation_pending';
+
 export interface OrderRequestItem {
   itemId: string;
   quantity: number;
   selectedSizeId?: string;
   selectedCustomizations?: OrderRequestCustomizationSelection[];
+  selectedByGroup?: Record<string, string[]>;
   temperature?: LegacyTemperatureOption;
   milkOption?: LegacyMilkOption;
   specialInstructions?: string;
@@ -203,9 +233,15 @@ export interface VerifiedPricingBreakdown {
   subtotalSar: number;
   discountSar: number;
   taxSar: number;
+  totalSar: number;
   totalBillSar: number;
+  subtotalHalalas?: number;
+  discountHalalas?: number;
+  taxHalalas?: number;
+  totalHalalas?: number;
   itemCount: number;
   verifiedAtMs: number;
+  verifiedAtIso?: string;
   verifiedByUid: string;
   verifiedByEmail?: string;
   items: VerifiedPricingLineItem[];
@@ -214,17 +250,26 @@ export interface VerifiedPricingBreakdown {
 export interface OrderRequest {
   id: string;
   requestId: string;
+  requestReference?: string;
   requestNumber: string;
   customerUid: string;
   customerName: string;
   customerContact: string;
   orderType: 'pickup';
+  pickupType?: 'pickup';
   currency: 'SAR';
   lang?: Language;
+  notes?: string;
   orderNote?: string;
+  pickupWindow?: string;
   items: OrderRequestItem[];
   status: OrderRequestStatus;
+  rawStatus?: string;
+  reviewStatus?: OrderRequestReviewStatus;
   requestSource?: string;
+  sourceApp?: string;
+  idempotencyKey?: string;
+  payloadHash?: string;
   reviewedBy?: string;
   reviewedAtMs?: number;
   verifiedBy?: string;
@@ -241,6 +286,7 @@ export interface OrderRequest {
   createdAtMs?: number;
   updatedAtMs?: number;
   duplicatePrevented?: boolean;
+  idempotentReplay?: boolean;
 }
 
 export type AdminOrderRequestAuditAction =
@@ -256,6 +302,7 @@ export type AdminOrderRequestAuditAction =
 export interface OrderRequestAuditEntry {
   id: string;
   requestId: string;
+  requestReference?: string;
   action: AdminOrderRequestAuditAction;
   adminUid: string;
   adminEmail?: string;
@@ -304,10 +351,17 @@ export interface Order {
   currency?: 'SAR';
   pricingVersion?: number;
   sourceRequestId?: string;
+  requestReference?: string;
   paymentMethod?: 'pay_on_pickup';
   paymentStatus?: 'unpaid' | 'paid';
   approvedBy?: string;
   approvedAtMs?: number;
+  cancelledBy?: string;
+  cancelledByEmail?: string;
+  cancelledAtMs?: number;
+  cancellationReason?: string;
+  stockRestored?: boolean;
+  reconciliationStatus?: OrderReconciliationStatus;
   idempotentReplay?: boolean;
   status: OrderStatus;
   createdAtMs?: number;

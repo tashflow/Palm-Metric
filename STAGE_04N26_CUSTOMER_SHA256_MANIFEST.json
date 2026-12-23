@@ -1,0 +1,1801 @@
+{
+  "stage": "04N.2.6",
+  "mode": "STRICT_READ_ONLY_INVESTIGATION_AND_VERIFICATION",
+  "generatedAtIso": "2026-11-27T16:38:35.313Z",
+  "targetWorkspace": "/app/applet",
+  "appIdentity": "Palm Metric Customer App (Verdant — Specialty Coffee & Kitchen)",
+  "firebaseProject": "palm-metric-app",
+  "firestoreDatabase": "(default)",
+  "expectedTargets": {
+    "identityA": {
+      "filename": "palm-metric-stage04n24-customer.zip",
+      "fileCount": 143,
+      "sizeBytes": 28158125,
+      "sha256": "f98e56463fb29a00a78eb1b58dcc915dfa7394da65878fc93e6fc56b310dec88",
+      "status": "RECOVERED_AND_VERIFIED"
+    },
+    "identityB": {
+      "filename": "palm-metric-stage04n24-customer.zip (Admin-container repackaged subset)",
+      "fileCount": 108,
+      "sizeBytes": 28099225,
+      "sha256": "d01917c4c12146dd70d9c094e1efa9325d78fa7c4f6534438e31aba6f498f0a8",
+      "status": "NOT_PRESENT_IN_CUSTOMER_CONTAINER"
+    }
+  },
+  "recoveredIdentityA": {
+    "path": "/app/applet/palm-metric-stage04n24-customer.zip",
+    "filename": "palm-metric-stage04n24-customer.zip",
+    "sizeBytes": 28158125,
+    "fileCount": 143,
+    "sha256": "f98e56463fb29a00a78eb1b58dcc915dfa7394da65878fc93e6fc56b310dec88",
+    "sha256FileVerified": true,
+    "contentDigest": "ea7f320709dac9f95f6b411b53061d99b953cf883fc3f92fd785f7c1da8511c3",
+    "mtimeIso": "2026-11-27T16:06:42.629Z",
+    "ctimeIso": "2026-11-27T16:06:42.629Z",
+    "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+    "matchesIdentityA": true,
+    "matchesIdentityB": false,
+    "hasNodeModules": false,
+    "hasPackageLockJson": false,
+    "hasBunLock": true,
+    "hasEnvExample": true,
+    "hasSparkRules": true,
+    "hasProdRules": true,
+    "files": [
+      {
+        "path": ".env.example",
+        "sizeBytes": 574,
+        "sha256": "e238b46558abd595d4a66981ce7f9e3d3d62f57324bdd71d42fe1037cc48c5d3"
+      },
+      {
+        "path": ".gitignore",
+        "sizeBytes": 125,
+        "sha256": "688db8a77799f9bdf9ca106d9fc1528a770732fc3e75a13ad977559b79e5f497"
+      },
+      {
+        "path": "bun.lock",
+        "sizeBytes": 109388,
+        "sha256": "f3a2db982448e4fb1187ace25b4c6a8d3f83adecec5448fc339b0108677cebd5"
+      },
+      {
+        "path": "firebase-applet-config.json",
+        "sizeBytes": 532,
+        "sha256": "4dd236a9bbcd8352a4321d38b6e932f86fa25a7c472d73b9bb112c0cf875f00f"
+      },
+      {
+        "path": "firebase-blueprint.json",
+        "sizeBytes": 17444,
+        "sha256": "5a6778ca3984f2d374ff67a5e10f12c9cc745fe5906704503f165c0e6fb0d8c9"
+      },
+      {
+        "path": "firebase.json",
+        "sizeBytes": 375,
+        "sha256": "cb2fe2e71ef311291226c368b5684cefa5ae9c85c63f8757e997c9e5d2112632"
+      },
+      {
+        "path": "firestore.rules",
+        "sizeBytes": 32125,
+        "sha256": "ae299eca53afd201328c7480e702619d534e8c41cdfd83e3e5a6a46b2baa260d"
+      },
+      {
+        "path": "firestore.spark.rules",
+        "sizeBytes": 57223,
+        "sha256": "1174bdf179fefaaefd8469b6196644358002dc0d93bb81a93dc0ff8b8a9871c6"
+      },
+      {
+        "path": "functions/package-lock.json",
+        "sizeBytes": 125910,
+        "sha256": "fa02236b4b6467d6c741aac91463b3b95b8eb8305cd6d0ae17fc3a58b0954846"
+      },
+      {
+        "path": "functions/package.json",
+        "sizeBytes": 717,
+        "sha256": "c35885c81b3f6dde3b8c0634a8c2ec35ed413a46731e6bbcd5e997e248de985d"
+      },
+      {
+        "path": "functions/src/__tests__/orderEngine.test.ts",
+        "sizeBytes": 27785,
+        "sha256": "be75cdf66a37889c1d5eff7167b41ea70c4c069c458fa31689416e681cb943a2"
+      },
+      {
+        "path": "functions/src/index.ts",
+        "sizeBytes": 2253,
+        "sha256": "a046346c3d034e049473606cfa88fbad687da39670761763eb2cc451cf54e474"
+      },
+      {
+        "path": "functions/src/orderCreation.ts",
+        "sizeBytes": 8154,
+        "sha256": "344f100dda27e19a0b9763ceeb1d687ee6eaddc90363aa9cef19c6d4e2f1693c"
+      },
+      {
+        "path": "functions/src/orderPricing.ts",
+        "sizeBytes": 3796,
+        "sha256": "f346581a4f523dccfd2827766a77da91b625c4926eea4373c68a319bd3f29610"
+      },
+      {
+        "path": "functions/src/orderValidation.ts",
+        "sizeBytes": 23255,
+        "sha256": "fdd23bbf2c1ea20f1cbcb6ce5c833b6b04e30b999ca14ac757aada4fe1b62861"
+      },
+      {
+        "path": "functions/src/types.ts",
+        "sizeBytes": 4187,
+        "sha256": "fe3c8b6357dd822dfcb1d5cd7a5a66d695fbfc7e58c13e5394e21a81393de26d"
+      },
+      {
+        "path": "functions/tsconfig.json",
+        "sizeBytes": 491,
+        "sha256": "23ceefc79d76f81e181382c7f33679e43490e106353b47da33e196af9127e039"
+      },
+      {
+        "path": "index.html",
+        "sizeBytes": 1195,
+        "sha256": "8863f46bf3f08da33e0af103e65d73f4bc28beda0e83a9f8a98be0315409922d"
+      },
+      {
+        "path": "metadata.json",
+        "sizeBytes": 333,
+        "sha256": "a5b0a63b4938ccda4d1142d8336b53cbe3380e2bbf5b3c461b6526d6850dabb3"
+      },
+      {
+        "path": "package.json",
+        "sizeBytes": 983,
+        "sha256": "e1445707d53a5771e7b17ba07a25e8d70328d0f70ba290b128def10a5f8f543d"
+      },
+      {
+        "path": "public/assets/aistudio/file_00000000feb482109f398277360d668c_b4ac5f5f.png",
+        "sizeBytes": 906215,
+        "sha256": "b4ac5f5f9e2965ce29b93cd3afae4f938d03871eed58708b0f316ff512c9f882"
+      },
+      {
+        "path": "public/assets/aistudio/IMG-20261021-WA0006_53f18f59.jpg",
+        "sizeBytes": 41973,
+        "sha256": "53f18f59021abe8bf34d1c0c3c1ee7eb1c1562ad4fd46b262e8e3b6d51742e85"
+      },
+      {
+        "path": "public/assets/aistudio/IMG20261114191215_21620174.jpg",
+        "sizeBytes": 4319625,
+        "sha256": "216201743a52d4f6f11e58a0dd768c70496773cbfbdff9c1a657a9c0136aa3f5"
+      },
+      {
+        "path": "public/assets/aistudio/IMG20261114194632_1fa8ecdd.jpg",
+        "sizeBytes": 6216403,
+        "sha256": "1fa8ecdd68c93077dd2cbb68a7b088651be34b032439101747e3e2de4e8c2acb"
+      },
+      {
+        "path": "public/assets/aistudio/IMG20261115122506_a7d8e864.jpg",
+        "sizeBytes": 4115669,
+        "sha256": "a7d8e8645c0540cc7ba93a9aec58f84df6daa14a6dace2c73484999802e4a55c"
+      },
+      {
+        "path": "public/assets/aistudio/IMG20261115122513_ef04bf5d.jpg",
+        "sizeBytes": 4313657,
+        "sha256": "ef04bf5dce06a72d97c1d75cd0f9312f441ef6ebb02bdf59076981c61a3276aa"
+      },
+      {
+        "path": "public/assets/aistudio/Screenshot_2026-11-14-12-36-32-86_40deb401b9ffe8e1df2f1cc5ba480b12_6770cb34.jpg",
+        "sizeBytes": 782300,
+        "sha256": "6770cb347e1b49d9ece0f946ff2839a8a45e1b1cd99127b2aabdbc3059785f6e"
+      },
+      {
+        "path": "public/assets/aistudio/Screenshot_2026-11-14-13-42-38-55_40deb401b9ffe8e1df2f1cc5ba480b12_774c7094.jpg",
+        "sizeBytes": 457007,
+        "sha256": "774c7094e6933e0399fabc71e26b85cbadffa1babbaacbc710411d54af59b6ef"
+      },
+      {
+        "path": "public/assets/aistudio/Screenshot_2026-11-14-13-42-43-24_40deb401b9ffe8e1df2f1cc5ba480b12_6b203b37.jpg",
+        "sizeBytes": 46905,
+        "sha256": "6b203b37ac8b8040fd38d70309764d9e5c8eb1845ae4ad180d005f995a13aafa"
+      },
+      {
+        "path": "public/assets/aistudio/Screenshot_2026-11-19-14-06-34-84_40deb401b9ffe8e1df2f1cc5ba480b12_1ac9c5db.jpg",
+        "sizeBytes": 438907,
+        "sha256": "1ac9c5db7088ad154112199ea195c2bddf0db6f7ff5607e9a0118b19ba4eb0bd"
+      },
+      {
+        "path": "public/firebase-messaging-sw.js",
+        "sizeBytes": 781,
+        "sha256": "ab7ac54b09d91175926ef7aa4f88184fecdb8c09af1049ee9ac7d557811d25d1"
+      },
+      {
+        "path": "public/palm-metric.html",
+        "sizeBytes": 43552,
+        "sha256": "ff7ed8a36e12a48a8cde777b893d2b28728315a16d268b7f9ced66bd9f31fee6"
+      },
+      {
+        "path": "scripts/audit-rules.mjs",
+        "sizeBytes": 3480,
+        "sha256": "c28b7f15595d15024d952886fbc967b85ad3c3e3299fcca4e07bfaea37977597"
+      },
+      {
+        "path": "scripts/build-04m2-archives.mjs",
+        "sizeBytes": 2046,
+        "sha256": "b2249e99db9faf0e0c382062108442dc3bd1f3772756219fa12612192814f861"
+      },
+      {
+        "path": "scripts/build-04n-archives.mjs",
+        "sizeBytes": 2545,
+        "sha256": "a4f3717b932c802fc4dac6e4a95851f138c59bc5dc4d6b6b56477aba611546e9"
+      },
+      {
+        "path": "scripts/build-04n1-archives.mjs",
+        "sizeBytes": 3002,
+        "sha256": "9102c3714671bc1ccbf1edc81ea08b61075409b5680ff7e961776aa71e6c5478"
+      },
+      {
+        "path": "scripts/build-04n2-archives.mjs",
+        "sizeBytes": 4461,
+        "sha256": "5462b48a3687f73807b3b12c1adae094f512857cb253f49c6ae2794691f10be3"
+      },
+      {
+        "path": "scripts/build-04n21-archives.mjs",
+        "sizeBytes": 6380,
+        "sha256": "70741f576a9a95c410c222ae9119839cf5e2468bd7182acbe75f2d13e8dbf44d"
+      },
+      {
+        "path": "scripts/build-04n22-archives.mjs",
+        "sizeBytes": 5486,
+        "sha256": "8bf8c6d1c2879fc9a1af102c41cd15e61fbb40807ae650120ccace83d6978785"
+      },
+      {
+        "path": "scripts/build-04n24-archives.mjs",
+        "sizeBytes": 5683,
+        "sha256": "056aaaa49ec3559a21a62424de11960675568ab5206433ae2cce674532c5a99d"
+      },
+      {
+        "path": "scripts/make-zip.mjs",
+        "sizeBytes": 1358,
+        "sha256": "520a7bded285484497ac94cf786d896440aad5e7bae3044a1954c9c0d8ee71e6"
+      },
+      {
+        "path": "scripts/stage04d.test.ts",
+        "sizeBytes": 24186,
+        "sha256": "326e52864ea606509b56561bc6e20c81e6822829ce351de956a8ce099c770225"
+      },
+      {
+        "path": "scripts/stage04k.test.ts",
+        "sizeBytes": 30962,
+        "sha256": "7c434df5481767d30905cebba5e5ffe998f4a2f9aaba47d55aecbfbaba624ca2"
+      },
+      {
+        "path": "scripts/stage04l.test.ts",
+        "sizeBytes": 41716,
+        "sha256": "e3c836f2db8f9d5734bc0e47c03ec65e9ff812b7bc038e7a094dc24fdadcccaa"
+      },
+      {
+        "path": "scripts/stage04l1.test.ts",
+        "sizeBytes": 37987,
+        "sha256": "8f95609cb61f981544b4217dec7fd5bf6bdb450194c646abcd6fb21877dd40b7"
+      },
+      {
+        "path": "scripts/stage04m.test.ts",
+        "sizeBytes": 16889,
+        "sha256": "121ebdcdb828177c1d83c6db505fba93deaaa1e095c6e3fbde93c11fa10c96db"
+      },
+      {
+        "path": "scripts/stage04m2.customer.test.ts",
+        "sizeBytes": 10492,
+        "sha256": "ef3fb0bfdb2d40bf9afb9f107aab0101eff247b14b6d2b82e074f7b6f155df56"
+      },
+      {
+        "path": "scripts/stage04n.test.ts",
+        "sizeBytes": 13573,
+        "sha256": "df1497c2739cd02d24e8cdc8a19cb4dd8f6afdd0ed3ef6e275d92af0ee2f966c"
+      },
+      {
+        "path": "scripts/stage04n24.crossapp.test.ts",
+        "sizeBytes": 42007,
+        "sha256": "6490ac2e95ec06452885a9c869abcdfa7a3341ac1b572fe474e60011ea59a047"
+      },
+      {
+        "path": "security_spec.md",
+        "sizeBytes": 3315,
+        "sha256": "902fb111c62f04840f2d2f3a33b577594a35a33850a226cc6a35d0965b806016"
+      },
+      {
+        "path": "src/App.tsx",
+        "sizeBytes": 32113,
+        "sha256": "e1371b90e5bf9dcf131b1c97bbb35e954b5b115d5fddb5fd4f9db35b67bdac80"
+      },
+      {
+        "path": "src/assets/images/coffee_artisan_pastry_1795207824755.jpg",
+        "sizeBytes": 715862,
+        "sha256": "a6d82a607bf3c5dfc2cad85aa8b7f6001b4dbca40464c50db248e979539c3aa3"
+      },
+      {
+        "path": "src/assets/images/coffee_espresso_studio_1795207824176.jpg",
+        "sizeBytes": 710957,
+        "sha256": "70cd67202059cdbc9c94e5950b3f25250e9b942e4bc8f62bb4b7273b24c8745a"
+      },
+      {
+        "path": "src/assets/images/coffee_matcha_cold_1795207825097.jpg",
+        "sizeBytes": 692841,
+        "sha256": "3d4b653590b9c68e06e663614bbd7bed4f2b585c35a03b67675d5e382a08d64c"
+      },
+      {
+        "path": "src/assets/images/drink_espresso_cortado_1794542652622.jpg",
+        "sizeBytes": 726617,
+        "sha256": "d79610a428877b5edf354b73c687ae246ea05d9f8d1ba04ee8f42fbb025fbef8"
+      },
+      {
+        "path": "src/assets/images/drink_iced_matcha_latte_1794542651915.jpg",
+        "sizeBytes": 644285,
+        "sha256": "e88abad042a606736f26fe686a2e5f94c62b16d510b308116367a03470a16f75"
+      },
+      {
+        "path": "src/assets/images/food_artisan_pastry_1794542652591.jpg",
+        "sizeBytes": 961836,
+        "sha256": "c6fcac1cf4a643a457a3cbe1a2a6ac12a3211bc49cbc4cf485f86e35fa9175e4"
+      },
+      {
+        "path": "src/assets/images/hero_specialty_coffee_1795207823698.jpg",
+        "sizeBytes": 648200,
+        "sha256": "c0224be4e1b896b57bb5a3df56039e1a44cd96a4614874ca1c8a748a5cf60bc6"
+      },
+      {
+        "path": "src/assets/images/hero_specialty_coffee_bar_1794542652153.jpg",
+        "sizeBytes": 766678,
+        "sha256": "d635a6d00ed0c1a91a2d29acb2bee111b56e25e445c71cb410b0a195dfacbb4c"
+      },
+      {
+        "path": "src/assets/images/story_craft_bar_1795207824308.jpg",
+        "sizeBytes": 814918,
+        "sha256": "b82bbb2c9f8a3ebbac5b32c75caba73e4c899982e6509da4c6b79148fdc065ab"
+      },
+      {
+        "path": "src/components/AccountPage.tsx",
+        "sizeBytes": 14801,
+        "sha256": "894a31f60369366681ff9bf1c475cca0110dd058f453edd943a7b703876b272a"
+      },
+      {
+        "path": "src/components/AdminOrderRequestsPage.tsx",
+        "sizeBytes": 48041,
+        "sha256": "184332934eca3d076779581a225cc7c389cbeef6a5e873f38968c97cc050d6bb"
+      },
+      {
+        "path": "src/components/BillboardCarousel.tsx",
+        "sizeBytes": 8556,
+        "sha256": "26b055eed5db738d4233a31cc59aed5c56747dc87972a83a2dbeaac1292d46ff"
+      },
+      {
+        "path": "src/components/CheckoutPage.tsx",
+        "sizeBytes": 34212,
+        "sha256": "f4d22a830162f195bdadc13c1581e7ba9a7cd069a9cd20fb354a42844515e5d3"
+      },
+      {
+        "path": "src/components/ErrorBoundary.tsx",
+        "sizeBytes": 1862,
+        "sha256": "ca82980667d84f574ecdf22c407b1cf590a7e3da4c15a0ad01f13da9ba471aa9"
+      },
+      {
+        "path": "src/components/FloatingCartBar.tsx",
+        "sizeBytes": 1817,
+        "sha256": "08344000ac4014da9eabc99710fd1ed551b9a5a103b538bdc93a02076eff3f95"
+      },
+      {
+        "path": "src/components/GoogleMapsLocation.tsx",
+        "sizeBytes": 19640,
+        "sha256": "0eabe6e85c80a105b62ca89e2fdb026ad823c86bbb172336b7422c66f757593e"
+      },
+      {
+        "path": "src/components/Header.tsx",
+        "sizeBytes": 9464,
+        "sha256": "85612bd040c2854a7aee3f7bfe7d845bc408bf5b5394cb88d4990c8171948f57"
+      },
+      {
+        "path": "src/components/HomepageShowcase.tsx",
+        "sizeBytes": 27611,
+        "sha256": "5c658e1089230544d1a780e72ac1d779fc8895ec99b4abef69655475237cffd2"
+      },
+      {
+        "path": "src/components/InfoPage.tsx",
+        "sizeBytes": 13791,
+        "sha256": "f0de6a917ab312a2f7010304d5f73560690cbe516757998c0e83fd5e51bd17d7"
+      },
+      {
+        "path": "src/components/MediaAsset.tsx",
+        "sizeBytes": 3780,
+        "sha256": "c155d75ab980f9913536adb8f50ace99a038cf07a59b61964edbbd6ee146d17a"
+      },
+      {
+        "path": "src/components/MenuDiscoveryBar.tsx",
+        "sizeBytes": 16022,
+        "sha256": "64ece2b3bbbb6398f0bf00233f8d5782a123e1ca91c4eeceeebfb4e64cc6da87"
+      },
+      {
+        "path": "src/components/MenuItemModal.tsx",
+        "sizeBytes": 25669,
+        "sha256": "37349fa676807d1c9247f69d91498d4f606a6925a4a406c8c67caef9a46316a6"
+      },
+      {
+        "path": "src/components/MenuPage.tsx",
+        "sizeBytes": 32652,
+        "sha256": "aa4992f7b8596992019980f86870392d03e75b2eea0894176c205d4929a9a92f"
+      },
+      {
+        "path": "src/components/OrderTrackerPage.tsx",
+        "sizeBytes": 48327,
+        "sha256": "7a09e3de65e939133c474f4f2fc76cbc21801e01c8564be8aae8409dc58a8a9a"
+      },
+      {
+        "path": "src/components/SeasonalSpotlight.tsx",
+        "sizeBytes": 12080,
+        "sha256": "020d0896bea54f056d59473efa3d8e7aebd1574ea5e837807ba79b5e20b15831"
+      },
+      {
+        "path": "src/data/i18n.ts",
+        "sizeBytes": 49041,
+        "sha256": "6987daf13f3f6d4889db995ea436c7ab3cd345a55d2f1dbc74ec2f96cdf7cc26"
+      },
+      {
+        "path": "src/data/menu.ts",
+        "sizeBytes": 5808,
+        "sha256": "d336222bd41086eb35e4c8f8ebdc5b06059c7ea2f3d0119713964c549898ba49"
+      },
+      {
+        "path": "src/hooks/useGeolocation.ts",
+        "sizeBytes": 2404,
+        "sha256": "67c5803ac29d3db0f6cac451b683d278fc9fc03f5bec7092c416a95930af43b7"
+      },
+      {
+        "path": "src/index.css",
+        "sizeBytes": 4156,
+        "sha256": "57e0359bd07c58fad17c24b8f0b8f4defedc63e697680c89993909ff8a072616"
+      },
+      {
+        "path": "src/lib/adminAuth.ts",
+        "sizeBytes": 2472,
+        "sha256": "7389b00aac1bcd86970784d2857ce92b0ac8fd5b97d33a57637d32d50c8020e0"
+      },
+      {
+        "path": "src/lib/adminOrderRequests.ts",
+        "sizeBytes": 42393,
+        "sha256": "19f74a9a95aa2bab4c7788363d68b8d3678f165cd732b3e8bd74601754f17c72"
+      },
+      {
+        "path": "src/lib/authoritativePricing.ts",
+        "sizeBytes": 31642,
+        "sha256": "5a0cdf8e88a58ee312e9e9ba62a649d9390ef820b2a017c1bb177828c551962c"
+      },
+      {
+        "path": "src/lib/brandMedia.ts",
+        "sizeBytes": 1162,
+        "sha256": "7e45860e22c81e9910c271f2aa26921d7f3e39c61750918cae6b874b97bb077a"
+      },
+      {
+        "path": "src/lib/cart.ts",
+        "sizeBytes": 1292,
+        "sha256": "7763a98e420770dc718eb73b8569ae1fc3ec3f9a7e754d58b986cc54c58b6bac"
+      },
+      {
+        "path": "src/lib/customization.ts",
+        "sizeBytes": 19758,
+        "sha256": "842180dd87f68f86e2ba2a555301369eb312445bf0d2498278c145cae91b1346"
+      },
+      {
+        "path": "src/lib/customizationSync.ts",
+        "sizeBytes": 4875,
+        "sha256": "375df324b66333a25ef514cf547338ad454248efd5b39f5141641847e4030886"
+      },
+      {
+        "path": "src/lib/fcm.ts",
+        "sizeBytes": 2353,
+        "sha256": "0146cf628390fb602628b4da6ef53e52d5025eb4a8f844f1c1ebae1ecb5b95ab"
+      },
+      {
+        "path": "src/lib/firebase.ts",
+        "sizeBytes": 7767,
+        "sha256": "82443cd4b2fb791b6ef3fce2c56cb8a71ea5f60425886aab6bb94edc2b0cbfa9"
+      },
+      {
+        "path": "src/lib/firestoreSync.ts",
+        "sizeBytes": 50681,
+        "sha256": "c079af8a7cadc6d7e12acb496eaa3d47ae8dcb8025f05c307efee57f96fd15a9"
+      },
+      {
+        "path": "src/lib/format.ts",
+        "sizeBytes": 2732,
+        "sha256": "7b12c5501e3d8820ed499660cf0650db7a00e88db50a1f184050d3bddc482129"
+      },
+      {
+        "path": "src/lib/menuFilter.ts",
+        "sizeBytes": 11894,
+        "sha256": "2ab1e3992685f91572c54ebe96eef967e7e807d1933fca472e9123c419f3770d"
+      },
+      {
+        "path": "src/lib/readyAlarm.ts",
+        "sizeBytes": 2795,
+        "sha256": "23eb8f8b981758b620f752c17583f0a40545996ea79807471a730b0121b9097f"
+      },
+      {
+        "path": "src/lib/whatsapp.ts",
+        "sizeBytes": 9628,
+        "sha256": "3cc2f31278fcb904c8e07f690aa8ad41745bccb022e67440b04074a2e79cceb1"
+      },
+      {
+        "path": "src/main.tsx",
+        "sizeBytes": 731,
+        "sha256": "950a4ebf91779cff117f39ef78fc04ac02157af2ca5cfd57d3d253840a142897"
+      },
+      {
+        "path": "src/types.ts",
+        "sizeBytes": 8853,
+        "sha256": "13b9c7119659eb26866b4fd268b1d7eb24cf5698bcfdc70d892078115bf60984"
+      },
+      {
+        "path": "STAGE_04E_REPORT.md",
+        "sizeBytes": 4461,
+        "sha256": "13f8002968827b7b597761114bda606a6b11034d2557c4cec1ca8657fe7c564f"
+      },
+      {
+        "path": "STAGE_04F_REPORT.md",
+        "sizeBytes": 8638,
+        "sha256": "72377f062183f75515a34b52d5bacd62d898b65fcade899db4e94640ab04c505"
+      },
+      {
+        "path": "STAGE_04F_REVISION_REPORT.md",
+        "sizeBytes": 7968,
+        "sha256": "f9f1361e89e6a2ff5593b98d915a3e52657a538140539405ff01b1f715f78973"
+      },
+      {
+        "path": "STAGE_04H_REVISION_FINAL_PRECHECK_REPORT.md",
+        "sizeBytes": 3592,
+        "sha256": "dbbb5ea3e6536b61cc1014c3f0a475a152983b0444988acd52914527b9f7ada2"
+      },
+      {
+        "path": "STAGE_04H_UNIFIED_COMPATIBILITY_REPORT.md",
+        "sizeBytes": 6735,
+        "sha256": "6479fe58b95bf5b4984a4c0908bde982f0d6c265b355fac0df6812154f6b0a0d"
+      },
+      {
+        "path": "STAGE_04I_LIVE_PRODUCTION_VERIFICATION_REPORT.md",
+        "sizeBytes": 4195,
+        "sha256": "430037bf289d9373510d75761b17172afdea7118dfbeed5ab846afc7ff19d5e4"
+      },
+      {
+        "path": "STAGE_04J_SPARK_MIGRATION_ARCHITECTURE_REPORT.md",
+        "sizeBytes": 15993,
+        "sha256": "f7c123eee5778f6bc68398de74c68753d93550e347bb14613cc0921f598c1930"
+      },
+      {
+        "path": "STAGE_04K_CUSTOMER_ORDER_REQUEST_IMPLEMENTATION_REPORT.md",
+        "sizeBytes": 19194,
+        "sha256": "aec8853cced92d7679c58b9921da15919e6fd0c5db4d403424441df37463588b"
+      },
+      {
+        "path": "STAGE_04L_ADMIN_ORDER_APPROVAL_IMPLEMENTATION_REPORT.md",
+        "sizeBytes": 34978,
+        "sha256": "50c3281d4461f019e799440133588ef7f75160289b22f0ba6901618f47975674"
+      },
+      {
+        "path": "STAGE_04L1_SECURITY_INVENTORY_HARDENING_REPORT.md",
+        "sizeBytes": 20162,
+        "sha256": "9a24a603685f70f70ca3a5e275d865a7259b674526222f0085df101cc30946c6"
+      },
+      {
+        "path": "STAGE_04M_ADMIN_INTEGRATION_GAP_REPORT.md",
+        "sizeBytes": 3710,
+        "sha256": "41544795e45390fc2d01d8d8e6cb8763f26e097769507762a38064699428a4e4"
+      },
+      {
+        "path": "STAGE_04M_CHANGELOG.md",
+        "sizeBytes": 1440,
+        "sha256": "01ad0466fc9e9023d966d14ddeb90df81b9918e0d01223b0a0eb86b726387d9c"
+      },
+      {
+        "path": "STAGE_04M_INTEGRATION_AUDIT_REPORT.md",
+        "sizeBytes": 3931,
+        "sha256": "aafe52ab63098e93b86e0d6a33f5b92ecd2a1c302464561b45cfb914ebb581c9"
+      },
+      {
+        "path": "STAGE_04M_SHARED_DATA_CONTRACT.md",
+        "sizeBytes": 4372,
+        "sha256": "79f5f7688b747fb58f4af43822c790677637bdff5cae2e5d5c51ddae4d546cf0"
+      },
+      {
+        "path": "STAGE_04M_TEST_REPORT.md",
+        "sizeBytes": 2595,
+        "sha256": "41109bb5e515d1ab0551ce8d398a1a28c84177254d317fd01b6b0a8b39a53995"
+      },
+      {
+        "path": "STAGE_04M1_ARCHIVE_MANIFEST.md",
+        "sizeBytes": 4693,
+        "sha256": "95e5f1c188804a382dfe85bd8ccf8fee4c1eac1c0578ad59de7981ceaeca6a00"
+      },
+      {
+        "path": "STAGE_04M1_FINAL_RECONCILIATION_REPORT.md",
+        "sizeBytes": 6988,
+        "sha256": "5c9404640b48ceb782142cacd2f24ddace6e0c096016a64e4dc77d7e756979c4"
+      },
+      {
+        "path": "STAGE_04M1_REPOSITORY_COMPATIBILITY_REPORT.md",
+        "sizeBytes": 9128,
+        "sha256": "4d3437bc4168f8ed3d3cf331539833b121e933fcb2c1da19679dddb98a732782"
+      },
+      {
+        "path": "STAGE_04M1_TEST_VERIFICATION_REPORT.md",
+        "sizeBytes": 3918,
+        "sha256": "17ee205f8c4ee2fa4bde6ca7b8ca6ab26b9be588ca99d4a255d499876490e03d"
+      },
+      {
+        "path": "STAGE_04M2_ADMIN_INTEGRATION_REPORT.md",
+        "sizeBytes": 2259,
+        "sha256": "2b995b111a9c822d21b31d82d6c47c2469634ed705a9ff154d526acf498a3a8a"
+      },
+      {
+        "path": "STAGE_04M2_ARCHIVE_MANIFEST.md",
+        "sizeBytes": 1130,
+        "sha256": "fc559031028ff26af8bdd12e7d0592f311081ed3841a3bd9f6538a0b797cecea"
+      },
+      {
+        "path": "STAGE_04M2_CHANGELOG.md",
+        "sizeBytes": 1364,
+        "sha256": "3994287a80eadd1983447c57c0d46edb7cf773afc9aec1366f6eb2ac229ec5c2"
+      },
+      {
+        "path": "STAGE_04M2_CUSTOMER_INTEGRATION_REPORT.md",
+        "sizeBytes": 2091,
+        "sha256": "8acc90931564e946ce992fc180b65dc689f20a2aa7978617fb6787ee931dc1c8"
+      },
+      {
+        "path": "STAGE_04M2_SECURITY_COMPATIBILITY_REPORT.md",
+        "sizeBytes": 1592,
+        "sha256": "58648925de2c3313698ff49b46e1ce0b67069a8d5587621de26d074f3d114f95"
+      },
+      {
+        "path": "STAGE_04M2_SHARED_FIREBASE_CONTRACT.md",
+        "sizeBytes": 2218,
+        "sha256": "dbd43c118fa65bd6251ce7f4d7b57924053bdfaf6e17325e304b0241a777791f"
+      },
+      {
+        "path": "STAGE_04M2_TEST_REPORT.md",
+        "sizeBytes": 2092,
+        "sha256": "855593f69a00444e4b9ffd44fdd6c41cd4ba69ac3b2ac2047234ac134091224f"
+      },
+      {
+        "path": "STAGE_04N_ADMIN_E2E_REPORT.md",
+        "sizeBytes": 1257,
+        "sha256": "2e7dc57411d27464f07c898557b379c0072448448eb5663addb1b93bb5d30592"
+      },
+      {
+        "path": "STAGE_04N_CHANGELOG.md",
+        "sizeBytes": 941,
+        "sha256": "c8b6d1b4811c6d087c8e11be2770de131a891605343af9471d652c8cdd0a381d"
+      },
+      {
+        "path": "STAGE_04N_CUSTOMER_E2E_REPORT.md",
+        "sizeBytes": 1238,
+        "sha256": "cf9d750de55d0f3495483d2cf85de3a4d8e8ebedf96db34a71cc921cf5adeda7"
+      },
+      {
+        "path": "STAGE_04N_FIRESTORE_RULES_TEST_REPORT.md",
+        "sizeBytes": 2302,
+        "sha256": "679256112a93695be691e0c4956e2c656e5c88f7d0dcd5ec12d489e61343d6d0"
+      },
+      {
+        "path": "STAGE_04N_SECURITY_AUDIT_REPORT.md",
+        "sizeBytes": 1096,
+        "sha256": "0cb02e79c67202ae4ce97d6b3ebd959138b49c96b0a0cbf14bd68075c5746aa5"
+      },
+      {
+        "path": "STAGE_04N_TEST_REPORT.md",
+        "sizeBytes": 1261,
+        "sha256": "09e0b04a41f3cf7eddb2a0db5607c0aa1c6df4d2ee4b0f531b34b469215ebad5"
+      },
+      {
+        "path": "STAGE_04N_TRANSACTION_INTEGRITY_REPORT.md",
+        "sizeBytes": 1155,
+        "sha256": "588bb11b1acb596b76632c725b893d94ed4848dd22a63e7ea4e90362d165378c"
+      },
+      {
+        "path": "STAGE_04N1_ADMIN_BUILD_REPORT.md",
+        "sizeBytes": 573,
+        "sha256": "985369d5c98eac68c1d22e73fedf55a360454a9a3df0e31638d2cf0fe83b21e0"
+      },
+      {
+        "path": "STAGE_04N1_ARCHIVE_VERIFICATION.json",
+        "sizeBytes": 404,
+        "sha256": "e5bad64590b9f286b5e70ea1d6c60c6c319ae70b27ee030088265b3348fcbf30"
+      },
+      {
+        "path": "STAGE_04N1_ARTIFACT_INTEGRITY_REPORT.md",
+        "sizeBytes": 1188,
+        "sha256": "c3788cc4adabc6d1184867985f3359bc3ab75b4648fb5decaae257f4cbd979aa"
+      },
+      {
+        "path": "STAGE_04N1_CUSTOMER_BUILD_REPORT.md",
+        "sizeBytes": 526,
+        "sha256": "0d4a40cd0eab43337acaa3ccedf384bc3ef484e80e86c467f6dd36756141e6b9"
+      },
+      {
+        "path": "STAGE_04N1_EMULATOR_EVIDENCE_REPORT.md",
+        "sizeBytes": 904,
+        "sha256": "94c348333c26c7efa5ca85fb453342f0961b1e4fdb0c9e62df477e5db8b3e001"
+      },
+      {
+        "path": "STAGE_04N1_FINAL_AUDIT_REPORT.md",
+        "sizeBytes": 1301,
+        "sha256": "da5346d39dfbbf68c83db361986f7443cbd16882bd4f605abece531c7434e7c1"
+      },
+      {
+        "path": "STAGE_04N1_SECURITY_REVIEW.md",
+        "sizeBytes": 1060,
+        "sha256": "aae1c6cd130cf03e79cfb8e8987ea32f287ce847406e44ebe3905e0468621ef5"
+      },
+      {
+        "path": "STAGE_04N2_ARTIFACT_RECONCILIATION_REPORT.md",
+        "sizeBytes": 5840,
+        "sha256": "9093918af17d0c88db919a289ba5eba39ce3995a5dfaf1e23d916fb14b27cba1"
+      },
+      {
+        "path": "STAGE_04N2_EMULATOR_READINESS_REPORT.md",
+        "sizeBytes": 3347,
+        "sha256": "02dc8cb2f16d8edd0ae5af8237ed531ead68d54fc2fa6f5eb0206db90fe93c81"
+      },
+      {
+        "path": "STAGE_04N2_FINAL_ACCEPTANCE_REPORT.md",
+        "sizeBytes": 2997,
+        "sha256": "885cf88909681423bca25818ba3fe0c7ca15168a563ddf8d71aa671e629f032a"
+      },
+      {
+        "path": "STAGE_04N2_REGRESSION_REPORT.md",
+        "sizeBytes": 4424,
+        "sha256": "541eb5ba39b2718e34362fdb7df9b59984eb6ef162d52dab05f90beac97a4de0"
+      },
+      {
+        "path": "STAGE_04N2_SHA256_MANIFEST.json",
+        "sizeBytes": 5390,
+        "sha256": "575ae4c284a82ee4053ac6841cf6d585be931aac6fb6088b22bd5c0cf1ae89c8"
+      },
+      {
+        "path": "tsconfig.json",
+        "sizeBytes": 612,
+        "sha256": "30399c65236fcf26315def7110d730c1e426f278fd146ca385d99603ba41eaad"
+      },
+      {
+        "path": "vite.config.ts",
+        "sizeBytes": 1067,
+        "sha256": "99181536d069f24b16c307a58c49947eb81d90949a58ee81aee857d9b680d2b7"
+      }
+    ]
+  },
+  "discoveredArchives": [
+    {
+      "path": "/app/applet/palm-metric-stage04l-runnable.zip",
+      "filename": "palm-metric-stage04l-runnable.zip",
+      "sizeBytes": 28448951,
+      "fileCount": 96,
+      "sha256": "86649b88ea4db52633a9194d6e6ed7b1c3c6c340e36dde504731c25dc8c2fc55",
+      "sha256FileVerified": null,
+      "contentDigest": "d72f4a93349064d84b35f02a5e9840a467e635cea0bbe722275f8b91c4a808fe",
+      "mtimeIso": "2026-11-27T16:06:53.220Z",
+      "ctimeIso": "2026-11-27T16:06:53.220Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04l1-runnable.zip",
+      "filename": "palm-metric-stage04l1-runnable.zip",
+      "sizeBytes": 28469037,
+      "fileCount": 98,
+      "sha256": "d59101b4aaff311d2b711676a100c09e32bb118b9630125dc6ef7380828c27af",
+      "sha256FileVerified": null,
+      "contentDigest": "6bc5a739a23f26382cb2ecb4e515f83434a90b6b7551e0f53f13b35ccd987ff0",
+      "mtimeIso": "2026-11-27T16:06:46.354Z",
+      "ctimeIso": "2026-11-27T16:06:46.354Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04m2-admin.zip",
+      "filename": "palm-metric-stage04m2-admin.zip",
+      "sizeBytes": 1847487,
+      "fileCount": 63,
+      "sha256": "7028713d5c6fcf2fc6187156a068c1e0f1b340a3364c73085c428d469cb1df4e",
+      "sha256FileVerified": true,
+      "contentDigest": "8d0855aa2f8586aa2097708447799b2a52184a38f57a409d611d388782f3983e",
+      "mtimeIso": "2026-11-27T16:06:40.732Z",
+      "ctimeIso": "2026-11-27T16:06:40.732Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": false,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04m2-customer.zip",
+      "filename": "palm-metric-stage04m2-customer.zip",
+      "sizeBytes": 28104548,
+      "fileCount": 108,
+      "sha256": "7fe31a280e09f8bd2d2d2d6d182e6c5cffa57a261f96640f7d3c8b6161b3211c",
+      "sha256FileVerified": true,
+      "contentDigest": "227bc5ac2a270e906c1bf77a2e5b4e36e62d281911466dc8aec1b86d9b87b1dc",
+      "mtimeIso": "2026-11-27T16:06:49.852Z",
+      "ctimeIso": "2026-11-27T16:06:49.852Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": false,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n-admin.zip",
+      "filename": "palm-metric-stage04n-admin.zip",
+      "sizeBytes": 1847487,
+      "fileCount": 63,
+      "sha256": "8f2acbe38e7798206209c74aca983dc058cf8566e24a430282722e42d785ed9a",
+      "sha256FileVerified": true,
+      "contentDigest": "8d0855aa2f8586aa2097708447799b2a52184a38f57a409d611d388782f3983e",
+      "mtimeIso": "2026-11-27T16:06:40.791Z",
+      "ctimeIso": "2026-11-27T16:06:40.791Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": false,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n-customer.zip",
+      "filename": "palm-metric-stage04n-customer.zip",
+      "sizeBytes": 28123290,
+      "fileCount": 124,
+      "sha256": "1786155e08111555d299d2f52e4ea4ebf94a9d323b2d7d306de6bae257f1591b",
+      "sha256FileVerified": true,
+      "contentDigest": "35c916c5fe10175936fb8c28b4caee17f226cf83ab11b1cd3e7162fe7ed3119d",
+      "mtimeIso": "2026-11-27T16:06:56.598Z",
+      "ctimeIso": "2026-11-27T16:06:56.598Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": false,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n1-admin.zip",
+      "filename": "palm-metric-stage04n1-admin.zip",
+      "sizeBytes": 1847487,
+      "fileCount": 63,
+      "sha256": "8f2acbe38e7798206209c74aca983dc058cf8566e24a430282722e42d785ed9a",
+      "sha256FileVerified": true,
+      "contentDigest": "8d0855aa2f8586aa2097708447799b2a52184a38f57a409d611d388782f3983e",
+      "mtimeIso": "2026-11-27T16:06:40.693Z",
+      "ctimeIso": "2026-11-27T16:06:40.693Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": false,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n1-customer.zip",
+      "filename": "palm-metric-stage04n1-customer.zip",
+      "sizeBytes": 28124612,
+      "fileCount": 125,
+      "sha256": "f758ca6aa43945aadafef6f8517703e07cb6cd349a365f41e2f251932a815f74",
+      "sha256FileVerified": true,
+      "contentDigest": "6589c8de491b2d727d2d47a8bb711c2492c3ff08ba159b8638ba9007d829640d",
+      "mtimeIso": "2026-11-27T16:06:54.877Z",
+      "ctimeIso": "2026-11-27T16:06:54.877Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": false,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n2-admin.zip",
+      "filename": "palm-metric-stage04n2-admin.zip",
+      "sizeBytes": 1843328,
+      "fileCount": 64,
+      "sha256": "69e7af5e5f00e4546ac88e389aca5e7c2c60db4973f859cc0c5d7402df7e9708",
+      "sha256FileVerified": true,
+      "contentDigest": "dda1c85acbefc133329041e32f4c40498cc7fee0f4c0323dc194af00a45ff588",
+      "mtimeIso": "2026-11-27T16:06:40.925Z",
+      "ctimeIso": "2026-11-27T16:06:40.925Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n2-customer.zip",
+      "filename": "palm-metric-stage04n2-customer.zip",
+      "sizeBytes": 28131159,
+      "fileCount": 134,
+      "sha256": "a70474bd2f2509ba656a17dd1745a7d9db17f0a53e36d3a7bcfee389d3854393",
+      "sha256FileVerified": true,
+      "contentDigest": "fe00c1051789727561e384173dc79e855b1928d817308ff8c2248ff6c62d65e0",
+      "mtimeIso": "2026-11-27T16:06:48.118Z",
+      "ctimeIso": "2026-11-27T16:06:48.118Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n21-admin.zip",
+      "filename": "palm-metric-stage04n21-admin.zip",
+      "sizeBytes": 1843651,
+      "fileCount": 64,
+      "sha256": "ad28dca66b68d58b49159283462fe8ad41a69c5ec4bcd5ca8295cb7f0b81a105",
+      "sha256FileVerified": true,
+      "contentDigest": "813b1654c0381dd8768a88347e8d6f2d364ddb16febaa52720588304facd5a54",
+      "mtimeIso": "2026-11-27T16:06:40.714Z",
+      "ctimeIso": "2026-11-27T16:06:40.714Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n21-customer.zip",
+      "filename": "palm-metric-stage04n21-customer.zip",
+      "sizeBytes": 28142817,
+      "fileCount": 140,
+      "sha256": "8328e8456df004eae78356e3514e7507fb11b3d106de58b320f3e7b776ee031f",
+      "sha256FileVerified": true,
+      "contentDigest": "f5595d97537b997b947dcd4b257e376b6d2f459909b76acc209344e2bf710994",
+      "mtimeIso": "2026-11-27T16:06:44.196Z",
+      "ctimeIso": "2026-11-27T16:06:44.196Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n22-admin.zip",
+      "filename": "palm-metric-stage04n22-admin.zip",
+      "sizeBytes": 1843651,
+      "fileCount": 64,
+      "sha256": "ad28dca66b68d58b49159283462fe8ad41a69c5ec4bcd5ca8295cb7f0b81a105",
+      "sha256FileVerified": true,
+      "contentDigest": "813b1654c0381dd8768a88347e8d6f2d364ddb16febaa52720588304facd5a54",
+      "mtimeIso": "2026-11-27T16:06:40.846Z",
+      "ctimeIso": "2026-11-27T16:06:40.846Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n22-customer.zip",
+      "filename": "palm-metric-stage04n22-customer.zip",
+      "sizeBytes": 28144746,
+      "fileCount": 141,
+      "sha256": "759c24547683adfdcd93960ed456363a2cd3f21cebf0ed4a578677834317da75",
+      "sha256FileVerified": true,
+      "contentDigest": "d0ffbac39af6a199bb341426228ddd795272736cf24f96c8a69b4bdd923970e0",
+      "mtimeIso": "2026-11-27T16:06:51.545Z",
+      "ctimeIso": "2026-11-27T16:06:51.545Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n24-admin.zip",
+      "filename": "palm-metric-stage04n24-admin.zip",
+      "sizeBytes": 1844172,
+      "fileCount": 64,
+      "sha256": "c00e9e4c4558d5f2b7841369289177484466fd2c3a13d62578fa33cc9fff143f",
+      "sha256FileVerified": true,
+      "contentDigest": "e46cdc44dc44fc419d50dfbb0a3865b74715a8625bc2299fa11396ba352802ae",
+      "mtimeIso": "2026-11-27T16:06:40.884Z",
+      "ctimeIso": "2026-11-27T16:06:40.884Z",
+      "sourceWorkspace": "Palm Metric Admin (/tmp/stage04m2/admin)",
+      "matchesIdentityA": false,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    {
+      "path": "/app/applet/palm-metric-stage04n24-customer.zip",
+      "filename": "palm-metric-stage04n24-customer.zip",
+      "sizeBytes": 28158125,
+      "fileCount": 143,
+      "sha256": "f98e56463fb29a00a78eb1b58dcc915dfa7394da65878fc93e6fc56b310dec88",
+      "sha256FileVerified": true,
+      "contentDigest": "ea7f320709dac9f95f6b411b53061d99b953cf883fc3f92fd785f7c1da8511c3",
+      "mtimeIso": "2026-11-27T16:06:42.629Z",
+      "ctimeIso": "2026-11-27T16:06:42.629Z",
+      "sourceWorkspace": "Palm Metric Customer (/app/applet)",
+      "matchesIdentityA": true,
+      "matchesIdentityB": false,
+      "hasNodeModules": false,
+      "hasPackageLockJson": false,
+      "hasBunLock": true,
+      "hasEnvExample": true,
+      "hasSparkRules": true,
+      "hasProdRules": true,
+      "files": [
+        {
+          "path": ".env.example",
+          "sizeBytes": 574,
+          "sha256": "e238b46558abd595d4a66981ce7f9e3d3d62f57324bdd71d42fe1037cc48c5d3"
+        },
+        {
+          "path": ".gitignore",
+          "sizeBytes": 125,
+          "sha256": "688db8a77799f9bdf9ca106d9fc1528a770732fc3e75a13ad977559b79e5f497"
+        },
+        {
+          "path": "bun.lock",
+          "sizeBytes": 109388,
+          "sha256": "f3a2db982448e4fb1187ace25b4c6a8d3f83adecec5448fc339b0108677cebd5"
+        },
+        {
+          "path": "firebase-applet-config.json",
+          "sizeBytes": 532,
+          "sha256": "4dd236a9bbcd8352a4321d38b6e932f86fa25a7c472d73b9bb112c0cf875f00f"
+        },
+        {
+          "path": "firebase-blueprint.json",
+          "sizeBytes": 17444,
+          "sha256": "5a6778ca3984f2d374ff67a5e10f12c9cc745fe5906704503f165c0e6fb0d8c9"
+        },
+        {
+          "path": "firebase.json",
+          "sizeBytes": 375,
+          "sha256": "cb2fe2e71ef311291226c368b5684cefa5ae9c85c63f8757e997c9e5d2112632"
+        },
+        {
+          "path": "firestore.rules",
+          "sizeBytes": 32125,
+          "sha256": "ae299eca53afd201328c7480e702619d534e8c41cdfd83e3e5a6a46b2baa260d"
+        },
+        {
+          "path": "firestore.spark.rules",
+          "sizeBytes": 57223,
+          "sha256": "1174bdf179fefaaefd8469b6196644358002dc0d93bb81a93dc0ff8b8a9871c6"
+        },
+        {
+          "path": "functions/package-lock.json",
+          "sizeBytes": 125910,
+          "sha256": "fa02236b4b6467d6c741aac91463b3b95b8eb8305cd6d0ae17fc3a58b0954846"
+        },
+        {
+          "path": "functions/package.json",
+          "sizeBytes": 717,
+          "sha256": "c35885c81b3f6dde3b8c0634a8c2ec35ed413a46731e6bbcd5e997e248de985d"
+        },
+        {
+          "path": "functions/src/__tests__/orderEngine.test.ts",
+          "sizeBytes": 27785,
+          "sha256": "be75cdf66a37889c1d5eff7167b41ea70c4c069c458fa31689416e681cb943a2"
+        },
+        {
+          "path": "functions/src/index.ts",
+          "sizeBytes": 2253,
+          "sha256": "a046346c3d034e049473606cfa88fbad687da39670761763eb2cc451cf54e474"
+        },
+        {
+          "path": "functions/src/orderCreation.ts",
+          "sizeBytes": 8154,
+          "sha256": "344f100dda27e19a0b9763ceeb1d687ee6eaddc90363aa9cef19c6d4e2f1693c"
+        },
+        {
+          "path": "functions/src/orderPricing.ts",
+          "sizeBytes": 3796,
+          "sha256": "f346581a4f523dccfd2827766a77da91b625c4926eea4373c68a319bd3f29610"
+        },
+        {
+          "path": "functions/src/orderValidation.ts",
+          "sizeBytes": 23255,
+          "sha256": "fdd23bbf2c1ea20f1cbcb6ce5c833b6b04e30b999ca14ac757aada4fe1b62861"
+        },
+        {
+          "path": "functions/src/types.ts",
+          "sizeBytes": 4187,
+          "sha256": "fe3c8b6357dd822dfcb1d5cd7a5a66d695fbfc7e58c13e5394e21a81393de26d"
+        },
+        {
+          "path": "functions/tsconfig.json",
+          "sizeBytes": 491,
+          "sha256": "23ceefc79d76f81e181382c7f33679e43490e106353b47da33e196af9127e039"
+        },
+        {
+          "path": "index.html",
+          "sizeBytes": 1195,
+          "sha256": "8863f46bf3f08da33e0af103e65d73f4bc28beda0e83a9f8a98be0315409922d"
+        },
+        {
+          "path": "metadata.json",
+          "sizeBytes": 333,
+          "sha256": "a5b0a63b4938ccda4d1142d8336b53cbe3380e2bbf5b3c461b6526d6850dabb3"
+        },
+        {
+          "path": "package.json",
+          "sizeBytes": 983,
+          "sha256": "e1445707d53a5771e7b17ba07a25e8d70328d0f70ba290b128def10a5f8f543d"
+        },
+        {
+          "path": "public/assets/aistudio/file_00000000feb482109f398277360d668c_b4ac5f5f.png",
+          "sizeBytes": 906215,
+          "sha256": "b4ac5f5f9e2965ce29b93cd3afae4f938d03871eed58708b0f316ff512c9f882"
+        },
+        {
+          "path": "public/assets/aistudio/IMG-20261021-WA0006_53f18f59.jpg",
+          "sizeBytes": 41973,
+          "sha256": "53f18f59021abe8bf34d1c0c3c1ee7eb1c1562ad4fd46b262e8e3b6d51742e85"
+        },
+        {
+          "path": "public/assets/aistudio/IMG20261114191215_21620174.jpg",
+          "sizeBytes": 4319625,
+          "sha256": "216201743a52d4f6f11e58a0dd768c70496773cbfbdff9c1a657a9c0136aa3f5"
+        },
+        {
+          "path": "public/assets/aistudio/IMG20261114194632_1fa8ecdd.jpg",
+          "sizeBytes": 6216403,
+          "sha256": "1fa8ecdd68c93077dd2cbb68a7b088651be34b032439101747e3e2de4e8c2acb"
+        },
+        {
+          "path": "public/assets/aistudio/IMG20261115122506_a7d8e864.jpg",
+          "sizeBytes": 4115669,
+          "sha256": "a7d8e8645c0540cc7ba93a9aec58f84df6daa14a6dace2c73484999802e4a55c"
+        },
+        {
+          "path": "public/assets/aistudio/IMG20261115122513_ef04bf5d.jpg",
+          "sizeBytes": 4313657,
+          "sha256": "ef04bf5dce06a72d97c1d75cd0f9312f441ef6ebb02bdf59076981c61a3276aa"
+        },
+        {
+          "path": "public/assets/aistudio/Screenshot_2026-11-14-12-36-32-86_40deb401b9ffe8e1df2f1cc5ba480b12_6770cb34.jpg",
+          "sizeBytes": 782300,
+          "sha256": "6770cb347e1b49d9ece0f946ff2839a8a45e1b1cd99127b2aabdbc3059785f6e"
+        },
+        {
+          "path": "public/assets/aistudio/Screenshot_2026-11-14-13-42-38-55_40deb401b9ffe8e1df2f1cc5ba480b12_774c7094.jpg",
+          "sizeBytes": 457007,
+          "sha256": "774c7094e6933e0399fabc71e26b85cbadffa1babbaacbc710411d54af59b6ef"
+        },
+        {
+          "path": "public/assets/aistudio/Screenshot_2026-11-14-13-42-43-24_40deb401b9ffe8e1df2f1cc5ba480b12_6b203b37.jpg",
+          "sizeBytes": 46905,
+          "sha256": "6b203b37ac8b8040fd38d70309764d9e5c8eb1845ae4ad180d005f995a13aafa"
+        },
+        {
+          "path": "public/assets/aistudio/Screenshot_2026-11-19-14-06-34-84_40deb401b9ffe8e1df2f1cc5ba480b12_1ac9c5db.jpg",
+          "sizeBytes": 438907,
+          "sha256": "1ac9c5db7088ad154112199ea195c2bddf0db6f7ff5607e9a0118b19ba4eb0bd"
+        },
+        {
+          "path": "public/firebase-messaging-sw.js",
+          "sizeBytes": 781,
+          "sha256": "ab7ac54b09d91175926ef7aa4f88184fecdb8c09af1049ee9ac7d557811d25d1"
+        },
+        {
+          "path": "public/palm-metric.html",
+          "sizeBytes": 43552,
+          "sha256": "ff7ed8a36e12a48a8cde777b893d2b28728315a16d268b7f9ced66bd9f31fee6"
+        },
+        {
+          "path": "scripts/audit-rules.mjs",
+          "sizeBytes": 3480,
+          "sha256": "c28b7f15595d15024d952886fbc967b85ad3c3e3299fcca4e07bfaea37977597"
+        },
+        {
+          "path": "scripts/build-04m2-archives.mjs",
+          "sizeBytes": 2046,
+          "sha256": "b2249e99db9faf0e0c382062108442dc3bd1f3772756219fa12612192814f861"
+        },
+        {
+          "path": "scripts/build-04n-archives.mjs",
+          "sizeBytes": 2545,
+          "sha256": "a4f3717b932c802fc4dac6e4a95851f138c59bc5dc4d6b6b56477aba611546e9"
+        },
+        {
+          "path": "scripts/build-04n1-archives.mjs",
+          "sizeBytes": 3002,
+          "sha256": "9102c3714671bc1ccbf1edc81ea08b61075409b5680ff7e961776aa71e6c5478"
+        },
+        {
+          "path": "scripts/build-04n2-archives.mjs",
+          "sizeBytes": 4461,
+          "sha256": "5462b48a3687f73807b3b12c1adae094f512857cb253f49c6ae2794691f10be3"
+        },
+        {
+          "path": "scripts/build-04n21-archives.mjs",
+          "sizeBytes": 6380,
+          "sha256": "70741f576a9a95c410c222ae9119839cf5e2468bd7182acbe75f2d13e8dbf44d"
+        },
+        {
+          "path": "scripts/build-04n22-archives.mjs",
+          "sizeBytes": 5486,
+          "sha256": "8bf8c6d1c2879fc9a1af102c41cd15e61fbb40807ae650120ccace83d6978785"
+        },
+        {
+          "path": "scripts/build-04n24-archives.mjs",
+          "sizeBytes": 5683,
+          "sha256": "056aaaa49ec3559a21a62424de11960675568ab5206433ae2cce674532c5a99d"
+        },
+        {
+          "path": "scripts/make-zip.mjs",
+          "sizeBytes": 1358,
+          "sha256": "520a7bded285484497ac94cf786d896440aad5e7bae3044a1954c9c0d8ee71e6"
+        },
+        {
+          "path": "scripts/stage04d.test.ts",
+          "sizeBytes": 24186,
+          "sha256": "326e52864ea606509b56561bc6e20c81e6822829ce351de956a8ce099c770225"
+        },
+        {
+          "path": "scripts/stage04k.test.ts",
+          "sizeBytes": 30962,
+          "sha256": "7c434df5481767d30905cebba5e5ffe998f4a2f9aaba47d55aecbfbaba624ca2"
+        },
+        {
+          "path": "scripts/stage04l.test.ts",
+          "sizeBytes": 41716,
+          "sha256": "e3c836f2db8f9d5734bc0e47c03ec65e9ff812b7bc038e7a094dc24fdadcccaa"
+        },
+        {
+          "path": "scripts/stage04l1.test.ts",
+          "sizeBytes": 37987,
+          "sha256": "8f95609cb61f981544b4217dec7fd5bf6bdb450194c646abcd6fb21877dd40b7"
+        },
+        {
+          "path": "scripts/stage04m.test.ts",
+          "sizeBytes": 16889,
+          "sha256": "121ebdcdb828177c1d83c6db505fba93deaaa1e095c6e3fbde93c11fa10c96db"
+        },
+        {
+          "path": "scripts/stage04m2.customer.test.ts",
+          "sizeBytes": 10492,
+          "sha256": "ef3fb0bfdb2d40bf9afb9f107aab0101eff247b14b6d2b82e074f7b6f155df56"
+        },
+        {
+          "path": "scripts/stage04n.test.ts",
+          "sizeBytes": 13573,
+          "sha256": "df1497c2739cd02d24e8cdc8a19cb4dd8f6afdd0ed3ef6e275d92af0ee2f966c"
+        },
+        {
+          "path": "scripts/stage04n24.crossapp.test.ts",
+          "sizeBytes": 42007,
+          "sha256": "6490ac2e95ec06452885a9c869abcdfa7a3341ac1b572fe474e60011ea59a047"
+        },
+        {
+          "path": "security_spec.md",
+          "sizeBytes": 3315,
+          "sha256": "902fb111c62f04840f2d2f3a33b577594a35a33850a226cc6a35d0965b806016"
+        },
+        {
+          "path": "src/App.tsx",
+          "sizeBytes": 32113,
+          "sha256": "e1371b90e5bf9dcf131b1c97bbb35e954b5b115d5fddb5fd4f9db35b67bdac80"
+        },
+        {
+          "path": "src/assets/images/coffee_artisan_pastry_1795207824755.jpg",
+          "sizeBytes": 715862,
+          "sha256": "a6d82a607bf3c5dfc2cad85aa8b7f6001b4dbca40464c50db248e979539c3aa3"
+        },
+        {
+          "path": "src/assets/images/coffee_espresso_studio_1795207824176.jpg",
+          "sizeBytes": 710957,
+          "sha256": "70cd67202059cdbc9c94e5950b3f25250e9b942e4bc8f62bb4b7273b24c8745a"
+        },
+        {
+          "path": "src/assets/images/coffee_matcha_cold_1795207825097.jpg",
+          "sizeBytes": 692841,
+          "sha256": "3d4b653590b9c68e06e663614bbd7bed4f2b585c35a03b67675d5e382a08d64c"
+        },
+        {
+          "path": "src/assets/images/drink_espresso_cortado_1794542652622.jpg",
+          "sizeBytes": 726617,
+          "sha256": "d79610a428877b5edf354b73c687ae246ea05d9f8d1ba04ee8f42fbb025fbef8"
+        },
+        {
+          "path": "src/assets/images/drink_iced_matcha_latte_1794542651915.jpg",
+          "sizeBytes": 644285,
+          "sha256": "e88abad042a606736f26fe686a2e5f94c62b16d510b308116367a03470a16f75"
+        },
+        {
+          "path": "src/assets/images/food_artisan_pastry_1794542652591.jpg",
+          "sizeBytes": 961836,
+          "sha256": "c6fcac1cf4a643a457a3cbe1a2a6ac12a3211bc49cbc4cf485f86e35fa9175e4"
+        },
+        {
+          "path": "src/assets/images/hero_specialty_coffee_1795207823698.jpg",
+          "sizeBytes": 648200,
+          "sha256": "c0224be4e1b896b57bb5a3df56039e1a44cd96a4614874ca1c8a748a5cf60bc6"
+        },
+        {
+          "path": "src/assets/images/hero_specialty_coffee_bar_1794542652153.jpg",
+          "sizeBytes": 766678,
+          "sha256": "d635a6d00ed0c1a91a2d29acb2bee111b56e25e445c71cb410b0a195dfacbb4c"
+        },
+        {
+          "path": "src/assets/images/story_craft_bar_1795207824308.jpg",
+          "sizeBytes": 814918,
+          "sha256": "b82bbb2c9f8a3ebbac5b32c75caba73e4c899982e6509da4c6b79148fdc065ab"
+        },
+        {
+          "path": "src/components/AccountPage.tsx",
+          "sizeBytes": 14801,
+          "sha256": "894a31f60369366681ff9bf1c475cca0110dd058f453edd943a7b703876b272a"
+        },
+        {
+          "path": "src/components/AdminOrderRequestsPage.tsx",
+          "sizeBytes": 48041,
+          "sha256": "184332934eca3d076779581a225cc7c389cbeef6a5e873f38968c97cc050d6bb"
+        },
+        {
+          "path": "src/components/BillboardCarousel.tsx",
+          "sizeBytes": 8556,
+          "sha256": "26b055eed5db738d4233a31cc59aed5c56747dc87972a83a2dbeaac1292d46ff"
+        },
+        {
+          "path": "src/components/CheckoutPage.tsx",
+          "sizeBytes": 34212,
+          "sha256": "f4d22a830162f195bdadc13c1581e7ba9a7cd069a9cd20fb354a42844515e5d3"
+        },
+        {
+          "path": "src/components/ErrorBoundary.tsx",
+          "sizeBytes": 1862,
+          "sha256": "ca82980667d84f574ecdf22c407b1cf590a7e3da4c15a0ad01f13da9ba471aa9"
+        },
+        {
+          "path": "src/components/FloatingCartBar.tsx",
+          "sizeBytes": 1817,
+          "sha256": "08344000ac4014da9eabc99710fd1ed551b9a5a103b538bdc93a02076eff3f95"
+        },
+        {
+          "path": "src/components/GoogleMapsLocation.tsx",
+          "sizeBytes": 19640,
+          "sha256": "0eabe6e85c80a105b62ca89e2fdb026ad823c86bbb172336b7422c66f757593e"
+        },
+        {
+          "path": "src/components/Header.tsx",
+          "sizeBytes": 9464,
+          "sha256": "85612bd040c2854a7aee3f7bfe7d845bc408bf5b5394cb88d4990c8171948f57"
+        },
+        {
+          "path": "src/components/HomepageShowcase.tsx",
+          "sizeBytes": 27611,
+          "sha256": "5c658e1089230544d1a780e72ac1d779fc8895ec99b4abef69655475237cffd2"
+        },
+        {
+          "path": "src/components/InfoPage.tsx",
+          "sizeBytes": 13791,
+          "sha256": "f0de6a917ab312a2f7010304d5f73560690cbe516757998c0e83fd5e51bd17d7"
+        },
+        {
+          "path": "src/components/MediaAsset.tsx",
+          "sizeBytes": 3780,
+          "sha256": "c155d75ab980f9913536adb8f50ace99a038cf07a59b61964edbbd6ee146d17a"
+        },
+        {
+          "path": "src/components/MenuDiscoveryBar.tsx",
+          "sizeBytes": 16022,
+          "sha256": "64ece2b3bbbb6398f0bf00233f8d5782a123e1ca91c4eeceeebfb4e64cc6da87"
+        },
+        {
+          "path": "src/components/MenuItemModal.tsx",
+          "sizeBytes": 25669,
+          "sha256": "37349fa676807d1c9247f69d91498d4f606a6925a4a406c8c67caef9a46316a6"
+        },
+        {
+          "path": "src/components/MenuPage.tsx",
+          "sizeBytes": 32652,
+          "sha256": "aa4992f7b8596992019980f86870392d03e75b2eea0894176c205d4929a9a92f"
+        },
+        {
+          "path": "src/components/OrderTrackerPage.tsx",
+          "sizeBytes": 48327,
+          "sha256": "7a09e3de65e939133c474f4f2fc76cbc21801e01c8564be8aae8409dc58a8a9a"
+        },
+        {
+          "path": "src/components/SeasonalSpotlight.tsx",
+          "sizeBytes": 12080,
+          "sha256": "020d0896bea54f056d59473efa3d8e7aebd1574ea5e837807ba79b5e20b15831"
+        },
+        {
+          "path": "src/data/i18n.ts",
+          "sizeBytes": 49041,
+          "sha256": "6987daf13f3f6d4889db995ea436c7ab3cd345a55d2f1dbc74ec2f96cdf7cc26"
+        },
+        {
+          "path": "src/data/menu.ts",
+          "sizeBytes": 5808,
+          "sha256": "d336222bd41086eb35e4c8f8ebdc5b06059c7ea2f3d0119713964c549898ba49"
+        },
+        {
+          "path": "src/hooks/useGeolocation.ts",
+          "sizeBytes": 2404,
+          "sha256": "67c5803ac29d3db0f6cac451b683d278fc9fc03f5bec7092c416a95930af43b7"
+        },
+        {
+          "path": "src/index.css",
+          "sizeBytes": 4156,
+          "sha256": "57e0359bd07c58fad17c24b8f0b8f4defedc63e697680c89993909ff8a072616"
+        },
+        {
+          "path": "src/lib/adminAuth.ts",
+          "sizeBytes": 2472,
+          "sha256": "7389b00aac1bcd86970784d2857ce92b0ac8fd5b97d33a57637d32d50c8020e0"
+        },
+        {
+          "path": "src/lib/adminOrderRequests.ts",
+          "sizeBytes": 42393,
+          "sha256": "19f74a9a95aa2bab4c7788363d68b8d3678f165cd732b3e8bd74601754f17c72"
+        },
+        {
+          "path": "src/lib/authoritativePricing.ts",
+          "sizeBytes": 31642,
+          "sha256": "5a0cdf8e88a58ee312e9e9ba62a649d9390ef820b2a017c1bb177828c551962c"
+        },
+        {
+          "path": "src/lib/brandMedia.ts",
+          "sizeBytes": 1162,
+          "sha256": "7e45860e22c81e9910c271f2aa26921d7f3e39c61750918cae6b874b97bb077a"
+        },
+        {
+          "path": "src/lib/cart.ts",
+          "sizeBytes": 1292,
+          "sha256": "7763a98e420770dc718eb73b8569ae1fc3ec3f9a7e754d58b986cc54c58b6bac"
+        },
+        {
+          "path": "src/lib/customization.ts",
+          "sizeBytes": 19758,
+          "sha256": "842180dd87f68f86e2ba2a555301369eb312445bf0d2498278c145cae91b1346"
+        },
+        {
+          "path": "src/lib/customizationSync.ts",
+          "sizeBytes": 4875,
+          "sha256": "375df324b66333a25ef514cf547338ad454248efd5b39f5141641847e4030886"
+        },
+        {
+          "path": "src/lib/fcm.ts",
+          "sizeBytes": 2353,
+          "sha256": "0146cf628390fb602628b4da6ef53e52d5025eb4a8f844f1c1ebae1ecb5b95ab"
+        },
+        {
+          "path": "src/lib/firebase.ts",
+          "sizeBytes": 7767,
+          "sha256": "82443cd4b2fb791b6ef3fce2c56cb8a71ea5f60425886aab6bb94edc2b0cbfa9"
+        },
+        {
+          "path": "src/lib/firestoreSync.ts",
+          "sizeBytes": 50681,
+          "sha256": "c079af8a7cadc6d7e12acb496eaa3d47ae8dcb8025f05c307efee57f96fd15a9"
+        },
+        {
+          "path": "src/lib/format.ts",
+          "sizeBytes": 2732,
+          "sha256": "7b12c5501e3d8820ed499660cf0650db7a00e88db50a1f184050d3bddc482129"
+        },
+        {
+          "path": "src/lib/menuFilter.ts",
+          "sizeBytes": 11894,
+          "sha256": "2ab1e3992685f91572c54ebe96eef967e7e807d1933fca472e9123c419f3770d"
+        },
+        {
+          "path": "src/lib/readyAlarm.ts",
+          "sizeBytes": 2795,
+          "sha256": "23eb8f8b981758b620f752c17583f0a40545996ea79807471a730b0121b9097f"
+        },
+        {
+          "path": "src/lib/whatsapp.ts",
+          "sizeBytes": 9628,
+          "sha256": "3cc2f31278fcb904c8e07f690aa8ad41745bccb022e67440b04074a2e79cceb1"
+        },
+        {
+          "path": "src/main.tsx",
+          "sizeBytes": 731,
+          "sha256": "950a4ebf91779cff117f39ef78fc04ac02157af2ca5cfd57d3d253840a142897"
+        },
+        {
+          "path": "src/types.ts",
+          "sizeBytes": 8853,
+          "sha256": "13b9c7119659eb26866b4fd268b1d7eb24cf5698bcfdc70d892078115bf60984"
+        },
+        {
+          "path": "STAGE_04E_REPORT.md",
+          "sizeBytes": 4461,
+          "sha256": "13f8002968827b7b597761114bda606a6b11034d2557c4cec1ca8657fe7c564f"
+        },
+        {
+          "path": "STAGE_04F_REPORT.md",
+          "sizeBytes": 8638,
+          "sha256": "72377f062183f75515a34b52d5bacd62d898b65fcade899db4e94640ab04c505"
+        },
+        {
+          "path": "STAGE_04F_REVISION_REPORT.md",
+          "sizeBytes": 7968,
+          "sha256": "f9f1361e89e6a2ff5593b98d915a3e52657a538140539405ff01b1f715f78973"
+        },
+        {
+          "path": "STAGE_04H_REVISION_FINAL_PRECHECK_REPORT.md",
+          "sizeBytes": 3592,
+          "sha256": "dbbb5ea3e6536b61cc1014c3f0a475a152983b0444988acd52914527b9f7ada2"
+        },
+        {
+          "path": "STAGE_04H_UNIFIED_COMPATIBILITY_REPORT.md",
+          "sizeBytes": 6735,
+          "sha256": "6479fe58b95bf5b4984a4c0908bde982f0d6c265b355fac0df6812154f6b0a0d"
+        },
+        {
+          "path": "STAGE_04I_LIVE_PRODUCTION_VERIFICATION_REPORT.md",
+          "sizeBytes": 4195,
+          "sha256": "430037bf289d9373510d75761b17172afdea7118dfbeed5ab846afc7ff19d5e4"
+        },
+        {
+          "path": "STAGE_04J_SPARK_MIGRATION_ARCHITECTURE_REPORT.md",
+          "sizeBytes": 15993,
+          "sha256": "f7c123eee5778f6bc68398de74c68753d93550e347bb14613cc0921f598c1930"
+        },
+        {
+          "path": "STAGE_04K_CUSTOMER_ORDER_REQUEST_IMPLEMENTATION_REPORT.md",
+          "sizeBytes": 19194,
+          "sha256": "aec8853cced92d7679c58b9921da15919e6fd0c5db4d403424441df37463588b"
+        },
+        {
+          "path": "STAGE_04L_ADMIN_ORDER_APPROVAL_IMPLEMENTATION_REPORT.md",
+          "sizeBytes": 34978,
+          "sha256": "50c3281d4461f019e799440133588ef7f75160289b22f0ba6901618f47975674"
+        },
+        {
+          "path": "STAGE_04L1_SECURITY_INVENTORY_HARDENING_REPORT.md",
+          "sizeBytes": 20162,
+          "sha256": "9a24a603685f70f70ca3a5e275d865a7259b674526222f0085df101cc30946c6"
+        },
+        {
+          "path": "STAGE_04M_ADMIN_INTEGRATION_GAP_REPORT.md",
+          "sizeBytes": 3710,
+          "sha256": "41544795e45390fc2d01d8d8e6cb8763f26e097769507762a38064699428a4e4"
+        },
+        {
+          "path": "STAGE_04M_CHANGELOG.md",
+          "sizeBytes": 1440,
+          "sha256": "01ad0466fc9e9023d966d14ddeb90df81b9918e0d01223b0a0eb86b726387d9c"
+        },
+        {
+          "path": "STAGE_04M_INTEGRATION_AUDIT_REPORT.md",
+          "sizeBytes": 3931,
+          "sha256": "aafe52ab63098e93b86e0d6a33f5b92ecd2a1c302464561b45cfb914ebb581c9"
+        },
+        {
+          "path": "STAGE_04M_SHARED_DATA_CONTRACT.md",
+          "sizeBytes": 4372,
+          "sha256": "79f5f7688b747fb58f4af43822c790677637bdff5cae2e5d5c51ddae4d546cf0"
+        },
+        {
+          "path": "STAGE_04M_TEST_REPORT.md",
+          "sizeBytes": 2595,
+          "sha256": "41109bb5e515d1ab0551ce8d398a1a28c84177254d317fd01b6b0a8b39a53995"
+        },
+        {
+          "path": "STAGE_04M1_ARCHIVE_MANIFEST.md",
+          "sizeBytes": 4693,
+          "sha256": "95e5f1c188804a382dfe85bd8ccf8fee4c1eac1c0578ad59de7981ceaeca6a00"
+        },
+        {
+          "path": "STAGE_04M1_FINAL_RECONCILIATION_REPORT.md",
+          "sizeBytes": 6988,
+          "sha256": "5c9404640b48ceb782142cacd2f24ddace6e0c096016a64e4dc77d7e756979c4"
+        },
+        {
+          "path": "STAGE_04M1_REPOSITORY_COMPATIBILITY_REPORT.md",
+          "sizeBytes": 9128,
+          "sha256": "4d3437bc4168f8ed3d3cf331539833b121e933fcb2c1da19679dddb98a732782"
+        },
+        {
+          "path": "STAGE_04M1_TEST_VERIFICATION_REPORT.md",
+          "sizeBytes": 3918,
+          "sha256": "17ee205f8c4ee2fa4bde6ca7b8ca6ab26b9be588ca99d4a255d499876490e03d"
+        },
+        {
+          "path": "STAGE_04M2_ADMIN_INTEGRATION_REPORT.md",
+          "sizeBytes": 2259,
+          "sha256": "2b995b111a9c822d21b31d82d6c47c2469634ed705a9ff154d526acf498a3a8a"
+        },
+        {
+          "path": "STAGE_04M2_ARCHIVE_MANIFEST.md",
+          "sizeBytes": 1130,
+          "sha256": "fc559031028ff26af8bdd12e7d0592f311081ed3841a3bd9f6538a0b797cecea"
+        },
+        {
+          "path": "STAGE_04M2_CHANGELOG.md",
+          "sizeBytes": 1364,
+          "sha256": "3994287a80eadd1983447c57c0d46edb7cf773afc9aec1366f6eb2ac229ec5c2"
+        },
+        {
+          "path": "STAGE_04M2_CUSTOMER_INTEGRATION_REPORT.md",
+          "sizeBytes": 2091,
+          "sha256": "8acc90931564e946ce992fc180b65dc689f20a2aa7978617fb6787ee931dc1c8"
+        },
+        {
+          "path": "STAGE_04M2_SECURITY_COMPATIBILITY_REPORT.md",
+          "sizeBytes": 1592,
+          "sha256": "58648925de2c3313698ff49b46e1ce0b67069a8d5587621de26d074f3d114f95"
+        },
+        {
+          "path": "STAGE_04M2_SHARED_FIREBASE_CONTRACT.md",
+          "sizeBytes": 2218,
+          "sha256": "dbd43c118fa65bd6251ce7f4d7b57924053bdfaf6e17325e304b0241a777791f"
+        },
+        {
+          "path": "STAGE_04M2_TEST_REPORT.md",
+          "sizeBytes": 2092,
+          "sha256": "855593f69a00444e4b9ffd44fdd6c41cd4ba69ac3b2ac2047234ac134091224f"
+        },
+        {
+          "path": "STAGE_04N_ADMIN_E2E_REPORT.md",
+          "sizeBytes": 1257,
+          "sha256": "2e7dc57411d27464f07c898557b379c0072448448eb5663addb1b93bb5d30592"
+        },
+        {
+          "path": "STAGE_04N_CHANGELOG.md",
+          "sizeBytes": 941,
+          "sha256": "c8b6d1b4811c6d087c8e11be2770de131a891605343af9471d652c8cdd0a381d"
+        },
+        {
+          "path": "STAGE_04N_CUSTOMER_E2E_REPORT.md",
+          "sizeBytes": 1238,
+          "sha256": "cf9d750de55d0f3495483d2cf85de3a4d8e8ebedf96db34a71cc921cf5adeda7"
+        },
+        {
+          "path": "STAGE_04N_FIRESTORE_RULES_TEST_REPORT.md",
+          "sizeBytes": 2302,
+          "sha256": "679256112a93695be691e0c4956e2c656e5c88f7d0dcd5ec12d489e61343d6d0"
+        },
+        {
+          "path": "STAGE_04N_SECURITY_AUDIT_REPORT.md",
+          "sizeBytes": 1096,
+          "sha256": "0cb02e79c67202ae4ce97d6b3ebd959138b49c96b0a0cbf14bd68075c5746aa5"
+        },
+        {
+          "path": "STAGE_04N_TEST_REPORT.md",
+          "sizeBytes": 1261,
+          "sha256": "09e0b04a41f3cf7eddb2a0db5607c0aa1c6df4d2ee4b0f531b34b469215ebad5"
+        },
+        {
+          "path": "STAGE_04N_TRANSACTION_INTEGRITY_REPORT.md",
+          "sizeBytes": 1155,
+          "sha256": "588bb11b1acb596b76632c725b893d94ed4848dd22a63e7ea4e90362d165378c"
+        },
+        {
+          "path": "STAGE_04N1_ADMIN_BUILD_REPORT.md",
+          "sizeBytes": 573,
+          "sha256": "985369d5c98eac68c1d22e73fedf55a360454a9a3df0e31638d2cf0fe83b21e0"
+        },
+        {
+          "path": "STAGE_04N1_ARCHIVE_VERIFICATION.json",
+          "sizeBytes": 404,
+          "sha256": "e5bad64590b9f286b5e70ea1d6c60c6c319ae70b27ee030088265b3348fcbf30"
+        },
+        {
+          "path": "STAGE_04N1_ARTIFACT_INTEGRITY_REPORT.md",
+          "sizeBytes": 1188,
+          "sha256": "c3788cc4adabc6d1184867985f3359bc3ab75b4648fb5decaae257f4cbd979aa"
+        },
+        {
+          "path": "STAGE_04N1_CUSTOMER_BUILD_REPORT.md",
+          "sizeBytes": 526,
+          "sha256": "0d4a40cd0eab43337acaa3ccedf384bc3ef484e80e86c467f6dd36756141e6b9"
+        },
+        {
+          "path": "STAGE_04N1_EMULATOR_EVIDENCE_REPORT.md",
+          "sizeBytes": 904,
+          "sha256": "94c348333c26c7efa5ca85fb453342f0961b1e4fdb0c9e62df477e5db8b3e001"
+        },
+        {
+          "path": "STAGE_04N1_FINAL_AUDIT_REPORT.md",
+          "sizeBytes": 1301,
+          "sha256": "da5346d39dfbbf68c83db361986f7443cbd16882bd4f605abece531c7434e7c1"
+        },
+        {
+          "path": "STAGE_04N1_SECURITY_REVIEW.md",
+          "sizeBytes": 1060,
+          "sha256": "aae1c6cd130cf03e79cfb8e8987ea32f287ce847406e44ebe3905e0468621ef5"
+        },
+        {
+          "path": "STAGE_04N2_ARTIFACT_RECONCILIATION_REPORT.md",
+          "sizeBytes": 5840,
+          "sha256": "9093918af17d0c88db919a289ba5eba39ce3995a5dfaf1e23d916fb14b27cba1"
+        },
+        {
+          "path": "STAGE_04N2_EMULATOR_READINESS_REPORT.md",
+          "sizeBytes": 3347,
+          "sha256": "02dc8cb2f16d8edd0ae5af8237ed531ead68d54fc2fa6f5eb0206db90fe93c81"
+        },
+        {
+          "path": "STAGE_04N2_FINAL_ACCEPTANCE_REPORT.md",
+          "sizeBytes": 2997,
+          "sha256": "885cf88909681423bca25818ba3fe0c7ca15168a563ddf8d71aa671e629f032a"
+        },
+        {
+          "path": "STAGE_04N2_REGRESSION_REPORT.md",
+          "sizeBytes": 4424,
+          "sha256": "541eb5ba39b2718e34362fdb7df9b59984eb6ef162d52dab05f90beac97a4de0"
+        },
+        {
+          "path": "STAGE_04N2_SHA256_MANIFEST.json",
+          "sizeBytes": 5390,
+          "sha256": "575ae4c284a82ee4053ac6841cf6d585be931aac6fb6088b22bd5c0cf1ae89c8"
+        },
+        {
+          "path": "tsconfig.json",
+          "sizeBytes": 612,
+          "sha256": "30399c65236fcf26315def7110d730c1e426f278fd146ca385d99603ba41eaad"
+        },
+        {
+          "path": "vite.config.ts",
+          "sizeBytes": 1067,
+          "sha256": "99181536d069f24b16c307a58c49947eb81d90949a58ee81aee857d9b680d2b7"
+        }
+      ]
+    }
+  ]
+}

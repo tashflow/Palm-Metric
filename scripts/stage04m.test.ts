@@ -422,9 +422,7 @@ async function runStage04MTests() {
   });
 
   console.log(`\nStage 04M Test Summary: ${passed} passed, ${failed} failed.`);
-  if (failed > 0) {
-    process.exit(1);
-  }
+  process.exit(failed > 0 ? 1 : 0);
 }
 
 runStage04MTests().catch((err) => {

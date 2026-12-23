@@ -17,16 +17,22 @@ import type { User } from 'firebase/auth';
 import { COPY } from '../data/i18n';
 import { auth, ensureGuestFirebaseSession } from '../lib/firebase';
 import {
+  computeDeterministicIdempotencyKey,
   computeStableOrderRequestId,
   GuestFirebaseAuthUnavailableError,
+  MAX_ORDER_NOTE_LENGTH,
   OrderRequestError,
   submitCustomerOrderRequest,
   type CreateOrderRequestItemInput,
 } from '../lib/firestoreSync';
 import {
-  auditCartItemAgainstLiveCatalog,
+  evaluateCheckoutVerificationState,
   formatSelectedCustomizationsForDisplay,
   getLocalizedLabel,
+  getMaxAllowedQtyForItem,
+  MAX_ITEM_CUSTOMIZATIONS_CAP,
+  MAX_ITEM_QUANTITY_CAP,
+  MAX_LINE_NOTE_LENGTH,
 } from '../lib/customization';
 import {
   subscribeProductCustomization,
@@ -61,7 +67,7 @@ export function buildOrderRequestItemsFromCart(
         ? ('Hot' as const)
         : ('Cold' as const)
       : undefined;
-    const specialInstructions = item.note.trim() ? item.note.trim().slice(0, 160) : undefined;
+    const specialInstructions = item.note.trim() || undefined;
     const selectedCustomizations =
       Array.isArray(item.customizations) && item.customizations.length > 0
         ? item.customizations.map((sel) => ({
@@ -84,28 +90,15 @@ export function buildOrderRequestItemsFromCart(
   });
 }
 
-function buildWhatsAppRequestLinesFromCart(cart: CartItem[]): OrderRequestWhatsAppLine[] {
+export function buildWhatsAppRequestLinesFromCart(
+  cart: CartItem[],
+): OrderRequestWhatsAppLine[] {
   return cart.map((item) => {
     const temperature = item.temp
       ? item.temp === 'hot'
         ? ('Hot' as const)
         : ('Cold' as const)
       : undefined;
-    const milkSel = item.customizations?.find(
-      (sel) =>
-        sel.groupId === 'legacy-milk' ||
-        /milk|حليب/i.test(`${sel.groupId} ${sel.groupName} ${sel.optionName}`),
-    );
-    const milkOption = milkSel
-      ? /coconut|جوز\s*الهند/i.test(`${milkSel.optionId} ${milkSel.optionName} ${milkSel.optionNameAr || ''}`)
-        ? ('coconut' as const)
-        : ('regular' as const)
-      : undefined;
-    const sizeSel = item.customizations?.find(
-      (sel) =>
-        /^(size|cup[-_]?size)$/i.test(sel.groupId.trim()) ||
-        /size|حجم/i.test(`${sel.groupId} ${sel.groupName}`),
-    );
 
     return {
       itemId: item.itemId,
@@ -114,9 +107,7 @@ function buildWhatsAppRequestLinesFromCart(cart: CartItem[]): OrderRequestWhatsA
       nameAr: item.nameAr,
       quantity: item.quantity,
       ...(temperature ? { temperature } : {}),
-      ...(milkOption ? { milkOption } : {}),
-      ...(sizeSel ? { selectedSizeId: sizeSel.optionId } : {}),
-      ...(item.note.trim() ? { specialInstructions: item.note.trim().slice(0, 160) } : {}),
+      ...(item.note.trim() ? { specialInstructions: item.note.trim() } : {}),
       ...(item.customizations && item.customizations.length > 0
         ? {
             selectedCustomizations: item.customizations.map((sel) => ({
@@ -175,6 +166,7 @@ export function CheckoutPage({
   const t = COPY[lang];
   const orderType: OrderType = 'pickup';
   const [liveConfigs, setLiveConfigs] = useState<Record<string, CustomizationCacheEntry>>({});
+  const [configRetryNonce, setConfigRetryNonce] = useState(0);
   const [customerName, setCustomerName] = useState(
     currentUser?.name ?? firebaseUser?.displayName ?? '',
   );
@@ -217,7 +209,7 @@ export function CheckoutPage({
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [cartProductIdsKey]);
+  }, [cartProductIdsKey, configRetryNonce]);
 
   const menuLookup = useMemo(() => {
     const map = new Map<string, MenuItem>();
@@ -225,32 +217,29 @@ export function CheckoutPage({
     return map;
   }, [menuItems]);
 
-  const cartAuditMap = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof auditCartItemAgainstLiveCatalog>>();
+  const skuTotalMap = useMemo(() => {
+    const map = new Map<string, number>();
     cart.forEach((item) => {
-      const liveMenuItem = menuLookup.get(item.itemId);
-      const liveConfigEntry = liveConfigs[item.itemId];
-      const configLoaded = Boolean(
-        liveConfigEntry && liveConfigEntry.status !== 'unavailable',
-      );
-      map.set(
-        item.cartKey,
-        auditCartItemAgainstLiveCatalog(
-          item,
-          liveMenuItem,
-          liveConfigEntry?.config,
-          configLoaded,
-          storeSettings?.coffeeOptions,
-        ),
-      );
+      const qty = Number.isFinite(item.quantity) ? item.quantity : 0;
+      map.set(item.itemId, (map.get(item.itemId) ?? 0) + qty);
     });
     return map;
-  }, [cart, menuLookup, liveConfigs, storeSettings?.coffeeOptions]);
+  }, [cart]);
 
-  const hasBlockingReview = useMemo(
-    () => Array.from(cartAuditMap.values()).some((audit) => audit.status === 'review_required'),
-    [cartAuditMap],
+  const checkoutVerification = useMemo(
+    () =>
+      evaluateCheckoutVerificationState(
+        cart,
+        menuLookup,
+        liveConfigs,
+        storeSettings?.coffeeOptions,
+      ),
+    [cart, menuLookup, liveConfigs, storeSettings?.coffeeOptions],
   );
+  const cartAuditMap = checkoutVerification.auditMap;
+  const hasBlockingReview = checkoutVerification.hasBlockingReview;
+  const hasPendingConfigVerification = checkoutVerification.hasPendingConfigVerification;
+  const isCheckoutSubmitBlocked = Boolean(checkoutVerification.blockedReasonKey);
 
   const estimatedSubtotal = useMemo(
     () => roundCurrency(cart.reduce((sum, item) => sum + item.price * item.quantity, 0)),
@@ -264,8 +253,8 @@ export function CheckoutPage({
     const cartSig = cart
       .map((item) => `${item.cartKey}:${item.quantity}:${item.note.trim()}`)
       .join('|');
-    return `${cartSig}::${effectiveName}::${effectivePhone}::${notes.trim()}`;
-  }, [cart, effectiveName, effectivePhone, notes]);
+    return `${orderType}::${lang}::${cartSig}::${effectiveName}::${effectivePhone}::${notes.trim()}`;
+  }, [cart, effectiveName, effectivePhone, lang, notes, orderType]);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,8 +267,12 @@ export function CheckoutPage({
       setFormError(t.errEmptyCart);
       return;
     }
-    if (hasBlockingReview) {
-      setFormError(t.cartReviewSubmitBlocked);
+    if (checkoutVerification.blockedReasonKey) {
+      setFormError(t[checkoutVerification.blockedReasonKey]);
+      return;
+    }
+    if (notes.trim().length > MAX_ORDER_NOTE_LENGTH) {
+      setFormError(t.errOrderNoteTooLong);
       return;
     }
     if (!effectiveName) {
@@ -310,12 +303,17 @@ export function CheckoutPage({
         checkoutFingerprint,
         attemptNonce,
       );
+      const idempotencyKey = computeDeterministicIdempotencyKey(
+        checkoutFingerprint,
+        attemptNonce,
+      );
       const requestItems = buildOrderRequestItemsFromCart(cart);
       const whatsappLines = buildWhatsAppRequestLinesFromCart(cart);
       const orderNoteClean = notes.trim() || undefined;
 
       const submittedRequest = await submitCustomerOrderRequest({
         requestId: stableRequestId,
+        idempotencyKey,
         attemptNonce,
         orderType,
         customerName: effectiveName,
@@ -357,10 +355,40 @@ export function CheckoutPage({
           setFormError(t.errInvalidItem);
         } else if (err.reasonCode === 'INVALID_QUANTITY') {
           setFormError(t.errInvalidQuantity);
+        } else if (err.reasonCode === 'ITEMS_COUNT_OUT_OF_RANGE') {
+          setFormError(t.cartReviewMaxItemsExceeded);
+        } else if (err.reasonCode === 'CUSTOMIZATIONS_COUNT_OUT_OF_RANGE') {
+          setFormError(
+            t.cartReviewMaxCustomizations.replace(
+              '{max}',
+              String(MAX_ITEM_CUSTOMIZATIONS_CAP),
+            ),
+          );
+        } else if (err.reasonCode === 'SPECIAL_INSTRUCTIONS_TOO_LONG') {
+          setFormError(
+            t.cartReviewSpecialInstructionsTooLong.replace(
+              '{max}',
+              String(MAX_LINE_NOTE_LENGTH),
+            ),
+          );
+        } else if (err.reasonCode === 'ORDER_NOTE_TOO_LONG') {
+          setFormError(t.errOrderNoteTooLong);
         } else if (err.reasonCode === 'INVALID_CUSTOMER_NAME') {
           setFormError(t.errNameRequired);
         } else if (err.reasonCode === 'INVALID_CUSTOMER_CONTACT') {
           setFormError(t.errPhoneRequired);
+        } else if (
+          err.reasonCode === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ||
+          err.reasonCode === 'REQUEST_ID_CONFLICT'
+        ) {
+          setAttemptNonce(
+            `chk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+          );
+          setFormError(
+            lang === 'ar'
+              ? 'تم تعديل تفاصيل الطلب أو تعارض معرّف الإرسال. يرجى المحاولة مرة أخرى لإرسال طلب جديد.'
+              : 'This submission conflicted with an earlier request payload. Please submit again to create a new request.',
+          );
         } else {
           setFormError(
             err.message && !err.message.startsWith('{')
@@ -567,11 +595,25 @@ export function CheckoutPage({
                   lang,
                 );
                 const liveMenuItem = menuLookup.get(item.itemId);
+                const maxSkuCap = getMaxAllowedQtyForItem(liveMenuItem);
+                const skuTotalQty = skuTotalMap.get(item.itemId) ?? item.quantity;
+                const atMaxStock = skuTotalQty >= maxSkuCap || item.quantity >= MAX_ITEM_QUANTITY_CAP;
+                const liveConfigEntry = liveConfigs[item.itemId];
+                const allowLineNote =
+                  liveConfigEntry?.config?.allowSpecialInstructions !== false;
                 const audit = cartAuditMap.get(item.cartKey) ?? {
                   status: 'ok' as const,
                   reasons: [],
                   expectedUnitPrice: item.price,
                 };
+                const hasConfigUnavailableReason = audit.reasons.some(
+                  (r) => r.code === 'config_unavailable',
+                );
+                const hasNoteIssueReason = audit.reasons.some(
+                  (r) =>
+                    r.code === 'special_instructions_disabled' ||
+                    r.code === 'special_instructions_too_long',
+                );
                 const canAutoRefreshPrice =
                   audit.status === 'review_required' &&
                   audit.reasons.length > 0 &&
@@ -633,9 +675,10 @@ export function CheckoutPage({
                           </span>
                           <button
                             type="button"
+                            disabled={atMaxStock}
                             onClick={() => onUpdateQty(item.cartKey, 1)}
                             aria-label="Increase item quantity"
-                            className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#275544] cursor-pointer"
+                            className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#275544] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -660,42 +703,92 @@ export function CheckoutPage({
                           <p key={rIdx}>
                             {reason.code === 'item_unavailable'
                               ? t.cartReviewItemUnavailable
-                              : reason.code === 'config_disabled'
-                                ? t.cartReviewConfigDisabled
-                                : reason.code === 'option_disabled'
-                                  ? `${t.cartReviewOptionDisabled} (${getLocalizedLabel(reason.optionName, reason.optionNameAr, lang)})`
-                                  : t.cartReviewPriceChanged
-                                      .replace('{old}', formatPrice(reason.oldPrice))
-                                      .replace('{new}', formatPrice(reason.newPrice))}
+                              : reason.code === 'insufficient_stock'
+                                ? t.cartReviewInsufficientStock
+                                    .replace('{requested}', String(reason.requestedQty))
+                                    .replace('{available}', String(reason.availableQty))
+                                : reason.code === 'max_quantity_exceeded'
+                                  ? t.cartReviewMaxQty.replace('{max}', String(reason.maxQty))
+                                  : reason.code === 'max_customizations_exceeded'
+                                    ? t.cartReviewMaxCustomizations.replace(
+                                        '{max}',
+                                        String(reason.maxCustomizations),
+                                      )
+                                    : reason.code === 'special_instructions_disabled'
+                                      ? t.cartReviewSpecialInstructionsDisabled
+                                      : reason.code === 'special_instructions_too_long'
+                                        ? t.cartReviewSpecialInstructionsTooLong.replace(
+                                            '{max}',
+                                            String(reason.maxLength),
+                                          )
+                                        : reason.code === 'config_unavailable'
+                                          ? t.cartReviewConfigUnavailable
+                                          : reason.code === 'config_disabled'
+                                            ? t.cartReviewConfigDisabled
+                                            : reason.code === 'option_disabled'
+                                              ? `${t.cartReviewOptionDisabled} (${getLocalizedLabel(reason.optionName, reason.optionNameAr, lang)})`
+                                              : t.cartReviewPriceChanged
+                                                  .replace('{old}', formatPrice(reason.oldPrice))
+                                                  .replace('{new}', formatPrice(reason.newPrice))}
                           </p>
                         ))}
-                        {canAutoRefreshPrice && onRefreshCartItemPrice && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onRefreshCartItemPrice(
-                                item.cartKey,
-                                audit.expectedUnitPrice,
-                                liveMenuItem?.price,
-                              )
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A3C2F] px-3 py-1.5 text-[11px] font-extrabold text-[#C9A227] hover:bg-[#234A3B] cursor-pointer"
-                          >
-                            <RefreshCw className="h-3 w-3" />
-                            <span>{t.cartReviewRefreshBtn}</span>
-                          </button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {hasConfigUnavailableReason && (
+                            <button
+                              type="button"
+                              onClick={() => setConfigRetryNonce((n) => n + 1)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A3C2F] px-3 py-1.5 text-[11px] font-extrabold text-[#C9A227] hover:bg-[#234A3B] cursor-pointer"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              <span>{t.cartReviewRetryBtn}</span>
+                            </button>
+                          )}
+                          {canAutoRefreshPrice && onRefreshCartItemPrice && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRefreshCartItemPrice(
+                                  item.cartKey,
+                                  audit.expectedUnitPrice,
+                                  liveMenuItem?.price,
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A3C2F] px-3 py-1.5 text-[11px] font-extrabold text-[#C9A227] hover:bg-[#234A3B] cursor-pointer"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              <span>{t.cartReviewRefreshBtn}</span>
+                            </button>
+                          )}
+                          {hasNoteIssueReason && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateNote(item.cartKey, '')}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#912018] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#7A1912] cursor-pointer"
+                            >
+                              <span>{t.cartClearLineNoteBtn}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
 
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={item.note}
-                      onChange={(e) => onUpdateNote(item.cartKey, e.target.value)}
-                      placeholder={t.notesPlaceholder}
-                      className="h-10 w-full rounded-lg border border-[#1A3C2F]/15 bg-white px-3 text-xs text-[#1A3C2F] focus:border-[#C9A227] focus:outline-none"
-                    />
+                    {allowLineNote && (
+                      <div className="space-y-1">
+                        <input
+                          type="text"
+                          maxLength={MAX_LINE_NOTE_LENGTH}
+                          value={item.note}
+                          onChange={(e) => onUpdateNote(item.cartKey, e.target.value)}
+                          placeholder={t.notesPlaceholder}
+                          className="h-10 w-full rounded-lg border border-[#1A3C2F]/15 bg-white px-3 text-xs text-[#1A3C2F] focus:border-[#C9A227] focus:outline-none"
+                        />
+                        {item.note.length > 0 && (
+                          <div className="flex justify-end font-en text-[10px] font-semibold text-[#546E61] tabular-nums">
+                            {item.note.length}/{MAX_LINE_NOTE_LENGTH}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </motion.li>
                 );
               })}
@@ -774,13 +867,18 @@ export function CheckoutPage({
             )}
 
             <div>
-              <label htmlFor="chk-notes" className="block text-xs font-bold text-[#3B594B]">
-                {t.notesLabel}
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="chk-notes" className="block text-xs font-bold text-[#3B594B]">
+                  {t.notesLabel}
+                </label>
+                <span className="font-en text-[11px] font-semibold text-[#546E61] tabular-nums">
+                  {notes.length}/{MAX_ORDER_NOTE_LENGTH}
+                </span>
+              </div>
               <textarea
                 id="chk-notes"
                 rows={2}
-                maxLength={220}
+                maxLength={MAX_ORDER_NOTE_LENGTH}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t.notesPlaceholder}
@@ -819,11 +917,16 @@ export function CheckoutPage({
               </p>
             )}
 
-            {hasBlockingReview && !formError && (
-              <p role="alert" className="rounded-xl border border-[#C9A227]/60 bg-[#FFF8E1] px-3.5 py-2.5 text-xs font-bold text-[#7A5B06]">
-                {t.cartReviewSubmitBlocked}
-              </p>
-            )}
+            {(hasBlockingReview || hasPendingConfigVerification) &&
+              checkoutVerification.blockedReasonKey &&
+              !formError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[#C9A227]/60 bg-[#FFF8E1] px-3.5 py-2.5 text-xs font-bold text-[#7A5B06]"
+                >
+                  {t[checkoutVerification.blockedReasonKey]}
+                </p>
+              )}
 
             {formError && (
               <p role="alert" className="rounded-xl bg-[#FEE4E2] px-3.5 py-2.5 text-xs font-bold text-[#912018]">
@@ -833,7 +936,7 @@ export function CheckoutPage({
 
             <button
               type="submit"
-              disabled={submitting || hasBlockingReview}
+              disabled={submitting || isCheckoutSubmitBlocked}
               className="palm-btn-gold mt-2 flex w-full min-h-[54px] items-center justify-center gap-2.5 rounded-2xl px-5 py-3.5 text-base font-extrabold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <MessageCircle className="h-5 w-5 stroke-[2.2]" />

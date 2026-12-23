@@ -5,13 +5,19 @@ import type {
   OrderRequest,
   OrderRequestCustomizationSelection,
   OrderRequestItem,
+  PricingConfigSettings,
   ProductCustomizationConfig,
   SelectedCustomizationItem,
   VerifiedPricingBreakdown,
   VerifiedPricingLineItem,
 } from '../types';
 import { AdminApprovalError, type AdminActor } from './adminAuth';
-import { DEFAULT_COFFEE_OPTIONS } from './customization';
+import {
+  DEFAULT_COFFEE_OPTIONS,
+  MAX_CART_LINE_ITEMS,
+  MAX_ITEM_CUSTOMIZATIONS_CAP,
+  MAX_ITEM_QUANTITY_CAP,
+} from './customization';
 
 export const HALALAS_PER_SAR = 100;
 export const MAX_AMOUNT_SAR = 100000;
@@ -53,6 +59,7 @@ export interface AuthoritativeCatalogLookup {
   getMenuDoc: (itemId: string) => AuthoritativeMenuRecord | null | undefined;
   getCustomizationDoc: (itemId: string) => ProductCustomizationConfig | null | undefined;
   coffeeOptions?: CoffeeOptionsSettings | null;
+  pricingConfig?: PricingConfigSettings | null;
 }
 
 export interface PricingVerificationIssue {
@@ -119,8 +126,8 @@ export interface ManagedNumericStockState {
 export function extractManagedNumericStock(
   menuDoc: AuthoritativeMenuRecord,
 ): ManagedNumericStockState {
-  const hasStockQuantityField = typeof menuDoc.stockQuantity === 'number';
-  const hasStockCountField = typeof menuDoc.stockCount === 'number';
+  const hasStockQuantityField = menuDoc.stockQuantity !== undefined;
+  const hasStockCountField = menuDoc.stockCount !== undefined;
 
   if (!hasStockQuantityField && !hasStockCountField) {
     return {
@@ -130,11 +137,15 @@ export function extractManagedNumericStock(
     };
   }
 
-  const candidates: number[] = [];
-  if (hasStockQuantityField) candidates.push(menuDoc.stockQuantity as number);
-  if (hasStockCountField) candidates.push(menuDoc.stockCount as number);
+  const candidates: unknown[] = [];
+  if (hasStockQuantityField) candidates.push(menuDoc.stockQuantity);
+  if (hasStockCountField) candidates.push(menuDoc.stockCount);
 
-  if (candidates.some((v) => !Number.isFinite(v))) {
+  if (
+    candidates.some(
+      (v) => typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v) || v < 0,
+    )
+  ) {
     return {
       hasManagedStock: true,
       hasStockQuantityField,
@@ -147,7 +158,7 @@ export function extractManagedNumericStock(
     hasManagedStock: true,
     hasStockQuantityField,
     hasStockCountField,
-    availableQuantity: Math.min(...candidates),
+    availableQuantity: Math.min(...(candidates as number[])),
   };
 }
 
@@ -383,11 +394,11 @@ export function validateAndPriceOrderRequestItem(
     typeof item.quantity !== 'number' ||
     !Number.isInteger(item.quantity) ||
     item.quantity < 1 ||
-    item.quantity > 99
+    item.quantity > MAX_ITEM_QUANTITY_CAP
   ) {
     throw new AdminApprovalError(
       'invalid-argument',
-      `Item quantity for "${itemId}" must be a whole number between 1 and 99.`,
+      `Item quantity for "${itemId}" must be a whole number between 1 and ${MAX_ITEM_QUANTITY_CAP}.`,
       'INVALID_QUANTITY',
     );
   }
@@ -425,6 +436,17 @@ export function validateAndPriceOrderRequestItem(
       'invalid-argument',
       `Special instructions are not enabled for "${menuDoc.name || itemId}".`,
       'SPECIAL_INSTRUCTIONS_DISABLED',
+    );
+  }
+
+  if (
+    Array.isArray(item.selectedCustomizations) &&
+    item.selectedCustomizations.length > MAX_ITEM_CUSTOMIZATIONS_CAP
+  ) {
+    throw new AdminApprovalError(
+      'invalid-argument',
+      `Item "${itemId}" cannot include more than ${MAX_ITEM_CUSTOMIZATIONS_CAP} customization selections.`,
+      'CUSTOMIZATIONS_COUNT_OUT_OF_RANGE',
     );
   }
 
@@ -712,10 +734,14 @@ export function calculateAuthoritativeOrderRequestPricing(
       'INVALID_CURRENCY',
     );
   }
-  if (!Array.isArray(orderRequest.items) || orderRequest.items.length === 0 || orderRequest.items.length > 50) {
+  if (
+    !Array.isArray(orderRequest.items) ||
+    orderRequest.items.length === 0 ||
+    orderRequest.items.length > MAX_CART_LINE_ITEMS
+  ) {
     throw new AdminApprovalError(
       'invalid-argument',
-      'Order request must contain between 1 and 50 line items.',
+      `Order request must contain between 1 and ${MAX_CART_LINE_ITEMS} line items.`,
       'ITEMS_COUNT_OUT_OF_RANGE',
     );
   }
@@ -770,10 +796,39 @@ export function calculateAuthoritativeOrderRequestPricing(
     );
   }
 
-  // Store-configured discount/tax rules only: currently zero discounts and zero extra fees.
-  const discountHalalas = 0;
-  const taxHalalas = 0;
-  const totalBillHalalas = subtotalHalalas - discountHalalas + taxHalalas;
+  // Store-configured discount/tax rules only (never invented; defaults to 0/0 when absent).
+  const cfg = catalog.pricingConfig;
+  let discountHalalas = 0;
+  if (
+    cfg?.discountEnabled === true &&
+    typeof cfg.discountValue === 'number' &&
+    Number.isFinite(cfg.discountValue) &&
+    cfg.discountValue > 0 &&
+    subtotalHalalas > 0
+  ) {
+    if (cfg.discountType === 'percent') {
+      const pct = Math.min(100, Math.max(0, cfg.discountValue));
+      discountHalalas = Math.round((subtotalHalalas * pct) / 100);
+    } else {
+      const fixedHalalas = sarToHalalas(cfg.discountValue, 'pricing.discountValue');
+      discountHalalas = Math.min(subtotalHalalas, fixedHalalas);
+    }
+  }
+
+  const taxableBaseHalalas = Math.max(0, subtotalHalalas - discountHalalas);
+  let taxHalalas = 0;
+  if (
+    cfg?.taxEnabled === true &&
+    typeof cfg.taxRatePercent === 'number' &&
+    Number.isFinite(cfg.taxRatePercent) &&
+    cfg.taxRatePercent > 0 &&
+    cfg.taxRatePercent <= 100
+  ) {
+    taxHalalas = Math.round((taxableBaseHalalas * cfg.taxRatePercent) / 100);
+  }
+
+  const totalBillHalalas = Math.min(MAX_AMOUNT_HALALAS, Math.max(0, taxableBaseHalalas + taxHalalas));
+  const totalSar = halalasToSar(totalBillHalalas);
 
   return {
     currency: 'SAR',
@@ -782,9 +837,15 @@ export function calculateAuthoritativeOrderRequestPricing(
     subtotalSar: halalasToSar(subtotalHalalas),
     discountSar: halalasToSar(discountHalalas),
     taxSar: halalasToSar(taxHalalas),
-    totalBillSar: halalasToSar(totalBillHalalas),
+    totalSar,
+    totalBillSar: totalSar,
+    subtotalHalalas,
+    discountHalalas,
+    taxHalalas,
+    totalHalalas: totalBillHalalas,
     itemCount,
     verifiedAtMs,
+    verifiedAtIso: new Date(verifiedAtMs).toISOString(),
     verifiedByUid: adminActor?.uid || 'system',
     ...(adminActor?.email ? { verifiedByEmail: adminActor.email } : {}),
     items: pricedLines,
@@ -822,6 +883,14 @@ export function inspectOrderRequestVerification(
       message: 'Order request has no items.',
     });
     return { canApprove: false, issues, breakdown: null };
+  }
+  if (orderRequest.items.length > MAX_CART_LINE_ITEMS) {
+    issues.push({
+      itemIndex: -1,
+      itemId: '',
+      code: 'ITEMS_COUNT_OUT_OF_RANGE',
+      message: `Order request cannot contain more than ${MAX_CART_LINE_ITEMS} line items.`,
+    });
   }
 
   const coffeeOptions = catalog.coffeeOptions ?? DEFAULT_COFFEE_OPTIONS;
@@ -880,7 +949,38 @@ export function inspectOrderRequestVerification(
     return { canApprove: false, issues, breakdown: null };
   }
 
-  const totalBillSar = halalasToSar(subtotalHalalas);
+  const cfg = catalog.pricingConfig;
+  let discountHalalas = 0;
+  if (
+    cfg?.discountEnabled === true &&
+    typeof cfg.discountValue === 'number' &&
+    Number.isFinite(cfg.discountValue) &&
+    cfg.discountValue > 0 &&
+    subtotalHalalas > 0
+  ) {
+    if (cfg.discountType === 'percent') {
+      const pct = Math.min(100, Math.max(0, cfg.discountValue));
+      discountHalalas = Math.round((subtotalHalalas * pct) / 100);
+    } else {
+      const fixedHalalas = sarToHalalas(cfg.discountValue, 'pricing.discountValue');
+      discountHalalas = Math.min(subtotalHalalas, fixedHalalas);
+    }
+  }
+  const taxableBaseHalalas = Math.max(0, subtotalHalalas - discountHalalas);
+  let taxHalalas = 0;
+  if (
+    cfg?.taxEnabled === true &&
+    typeof cfg.taxRatePercent === 'number' &&
+    Number.isFinite(cfg.taxRatePercent) &&
+    cfg.taxRatePercent > 0 &&
+    cfg.taxRatePercent <= 100
+  ) {
+    taxHalalas = Math.round((taxableBaseHalalas * cfg.taxRatePercent) / 100);
+  }
+  const totalHalalas = Math.min(MAX_AMOUNT_HALALAS, Math.max(0, taxableBaseHalalas + taxHalalas));
+  const totalSar = halalasToSar(totalHalalas);
+  const nowMs = Date.now();
+
   return {
     canApprove: true,
     issues: [],
@@ -888,12 +988,18 @@ export function inspectOrderRequestVerification(
       currency: 'SAR',
       orderType: 'pickup',
       pricingVersion: STAGE_04L_PRICING_VERSION,
-      subtotalSar: totalBillSar,
-      discountSar: 0,
-      taxSar: 0,
-      totalBillSar,
+      subtotalSar: halalasToSar(subtotalHalalas),
+      discountSar: halalasToSar(discountHalalas),
+      taxSar: halalasToSar(taxHalalas),
+      totalSar,
+      totalBillSar: totalSar,
+      subtotalHalalas,
+      discountHalalas,
+      taxHalalas,
+      totalHalalas,
       itemCount,
-      verifiedAtMs: Date.now(),
+      verifiedAtMs: nowMs,
+      verifiedAtIso: new Date(nowMs).toISOString(),
       verifiedByUid: adminActor?.uid || 'preview',
       ...(adminActor?.email ? { verifiedByEmail: adminActor.email } : {}),
       items: pricedLines,

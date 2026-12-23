@@ -1,4 +1,5 @@
 import { CATEGORIES } from '../data/menu';
+import { normalizeOrderStatus } from './orderStatus';
 import type {
   Language,
   MenuItem,
@@ -85,9 +86,10 @@ export function getCategoryLabel(
   return match?.ar || category;
 }
 
-export function getOrderStatusLabel(status: OrderStatus, lang: Language): string {
-  if (lang !== 'ar') return status;
-  switch (status) {
+export function getOrderStatusLabel(status: OrderStatus | string, lang: Language): string {
+  const normalized = normalizeOrderStatus(status);
+  if (lang !== 'ar') return normalized;
+  switch (normalized) {
     case 'Pending':
       return 'قيد الانتظار';
     case 'Preparing':

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { BellOff, BellRing, Check } from 'lucide-react';
+import { BellOff, BellRing, AlertCircle, Check } from 'lucide-react';
 import { AccountPage } from './components/AccountPage';
 import { AdminOrderRequestsPage } from './components/AdminOrderRequestsPage';
 import { CheckoutPage } from './components/CheckoutPage';
@@ -13,15 +13,23 @@ import { MenuItemModal, type AddToCartCustomizationPayload } from './components/
 import { MenuPage } from './components/MenuPage';
 import { OrderTrackerPage } from './components/OrderTrackerPage';
 import { COPY } from './data/i18n';
-import { canonicalizeProductId } from './data/menu';
 import { motion } from 'motion/react';
 import { firebaseUserToAdminActor, isVerifiedAdminActor } from './lib/adminAuth';
-import { migrateLegacyCartItems } from './lib/cart';
 import {
-  fetchProductCustomizationOnce,
-  getCachedProductCustomization,
-  hasCachedRequiredCustomization,
-} from './lib/customizationSync';
+  migrateAndValidateLegacyCart,
+  planCartAddItem,
+  planCartUpdateQty,
+  planReorderCart,
+  type CartValidationIssue,
+} from './lib/cart';
+import {
+  MAX_CART_LINE_ITEMS,
+  MAX_ITEM_CUSTOMIZATIONS_CAP,
+  MAX_ITEM_QUANTITY_CAP,
+  MAX_LINE_NOTE_LENGTH,
+  resolveQuickAddOutcome,
+} from './lib/customization';
+import { fetchProductCustomizationOnce } from './lib/customizationSync';
 import {
   activeProjectId,
   auth,
@@ -29,14 +37,19 @@ import {
   ensureGuestFirebaseSession,
   signInWithGoogle,
 } from './lib/firebase';
-import { buildCartKey, getItemTitle, roundCurrency } from './lib/format';
+import { getItemTitle, roundCurrency } from './lib/format';
 import {
   seedPalmMetricMenuForAdmin,
   subscribeBillboards,
   subscribeMenu,
   subscribeOrder,
+  subscribeOrderRequest,
   subscribeStoreSettings,
 } from './lib/firestoreSync';
+import {
+  reconcileOrderWithTerminalGuard,
+  shouldRingOrderReadyAlarm,
+} from './lib/orderStatus';
 import {
   startOrderReadyAlarm,
   stopOrderReadyAlarm,
@@ -99,6 +112,7 @@ export default function App() {
 
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<'success' | 'error'>('success');
 
   const [currentFirebaseUser, setCurrentFirebaseUser] = useState<User | null>(null);
   const [isAdminDocPresent, setIsAdminDocPresent] = useState(false);
@@ -108,7 +122,7 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_KEY);
-      return saved ? migrateLegacyCartItems(JSON.parse(saved) as CartItem[]) : [];
+      return saved ? migrateAndValidateLegacyCart(JSON.parse(saved) as CartItem[]).items : [];
     } catch {
       return [];
     }
@@ -216,19 +230,36 @@ export default function App() {
       activeOrderId &&
         (activeOrderId.startsWith('req_') || activeMeta?.kind === 'request'),
     );
-    if (
-      !activeOrderId ||
-      !currentFirebaseUser ||
-      activeOrderId.startsWith('wa-') ||
-      isRequestTarget
-    ) {
+    if (!activeOrderId || !currentFirebaseUser || activeOrderId.startsWith('wa-')) {
       setActiveLiveOrder(null);
       return;
     }
+
+    if (isRequestTarget) {
+      setActiveLiveOrder(null);
+      const unsubReq = subscribeOrderRequest(
+        activeOrderId,
+        (liveReq) => {
+          if (
+            liveReq &&
+            liveReq.status === 'order_created' &&
+            liveReq.approvedOrderId &&
+            liveReq.approvedOrderId !== activeOrderId
+          ) {
+            setActiveOrderId(liveReq.approvedOrderId);
+          }
+        },
+        () => {
+          // tracker handles lookup error display
+        },
+      );
+      return () => unsubReq();
+    }
+
     const unsub = subscribeOrder(
       activeOrderId,
       (liveOrder) => {
-        setActiveLiveOrder(liveOrder);
+        setActiveLiveOrder((prev) => reconcileOrderWithTerminalGuard(prev, liveOrder));
       },
       () => {
         // tracker handles lookup error display
@@ -237,11 +268,7 @@ export default function App() {
     return () => unsub();
   }, [activeOrderId, currentFirebaseUser, trackedOrders]);
 
-  const isAlarmRinging = Boolean(
-    activeLiveOrder &&
-      activeLiveOrder.status === 'Ready' &&
-      !stoppedAlarmOrderIds.includes(activeLiveOrder.id),
-  );
+  const isAlarmRinging = shouldRingOrderReadyAlarm(activeLiveOrder, stoppedAlarmOrderIds);
 
   useEffect(() => {
     if (isAlarmRinging) {
@@ -357,6 +384,75 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const showCartValidationError = (
+    issue: CartValidationIssue,
+    mode: 'cart' | 'reorder' = 'cart',
+  ) => {
+    const t = COPY[lang];
+    setToastTone('error');
+    if (mode === 'reorder') {
+      switch (issue.code) {
+        case 'EMPTY_ITEMS':
+        case 'INVALID_ITEM_ID':
+          setToastMessage(t.reorderEmptyError);
+          return;
+        case 'MAX_ITEMS_EXCEEDED':
+          setToastMessage(t.reorderMaxItemsError);
+          return;
+        case 'MAX_CUSTOMIZATIONS_EXCEEDED':
+          setToastMessage(t.reorderMaxCustomizationsError);
+          return;
+        case 'SPECIAL_INSTRUCTIONS_TOO_LONG':
+          setToastMessage(
+            t.reorderNoteTooLongError.replace('{max}', String(issue.maxAllowed ?? MAX_LINE_NOTE_LENGTH)),
+          );
+          return;
+        case 'ITEM_UNAVAILABLE':
+        case 'INSUFFICIENT_STOCK':
+          setToastMessage(
+            t.reorderUnavailableError.replace('{max}', String(issue.maxAllowed ?? 0)),
+          );
+          return;
+        case 'INVALID_QUANTITY':
+        case 'MAX_QUANTITY_EXCEEDED':
+          setToastMessage(t.reorderMaxQtyError);
+          return;
+      }
+    }
+
+    switch (issue.code) {
+      case 'MAX_ITEMS_EXCEEDED':
+        setToastMessage(t.maxCartLinesToast.replace('{max}', String(MAX_CART_LINE_ITEMS)));
+        return;
+      case 'MAX_CUSTOMIZATIONS_EXCEEDED':
+        setToastMessage(
+          t.cartReviewMaxCustomizations.replace('{max}', String(MAX_ITEM_CUSTOMIZATIONS_CAP)),
+        );
+        return;
+      case 'SPECIAL_INSTRUCTIONS_TOO_LONG':
+        setToastMessage(
+          t.cartReviewSpecialInstructionsTooLong.replace('{max}', String(MAX_LINE_NOTE_LENGTH)),
+        );
+        return;
+      case 'INSUFFICIENT_STOCK':
+      case 'ITEM_UNAVAILABLE':
+        setToastMessage(
+          t.stockLimitToast.replace('{max}', String(issue.maxAllowed ?? MAX_ITEM_QUANTITY_CAP)),
+        );
+        return;
+      case 'INVALID_ITEM_ID':
+        setToastMessage(t.errInvalidItem);
+        return;
+      case 'INVALID_QUANTITY':
+      case 'MAX_QUANTITY_EXCEEDED':
+        setToastMessage(t.errInvalidQuantity);
+        return;
+      case 'EMPTY_ITEMS':
+        setToastMessage(t.errEmptyCart);
+        return;
+    }
+  };
+
   const addToCart = (
     item: MenuItem,
     quantity: number,
@@ -364,84 +460,64 @@ export default function App() {
     temp?: TempChoice,
     customizationPayload?: AddToCartCustomizationPayload,
   ) => {
-    if (!item.inStock) return;
-    const cleanNote = note.trim();
-    const selectedCustomizations = customizationPayload?.selectedItems;
-    const cartKey = buildCartKey(item.id, cleanNote, temp, selectedCustomizations);
-    const unitPrice = customizationPayload
-      ? roundCurrency(customizationPayload.unitPrice)
-      : roundCurrency(item.price);
+    const liveItem = menuItems.find((m) => m.id === item.id) ?? item;
+    if (!liveItem.inStock) {
+      showCartValidationError({ code: 'ITEM_UNAVAILABLE', itemId: liveItem.id, maxAllowed: 0 });
+      return;
+    }
 
-    setCart((prev) => {
-      const existing = prev.find((c) => c.cartKey === cartKey);
-      if (existing) {
-        return prev.map((c) =>
-          c.cartKey === cartKey
-            ? { ...c, quantity: Math.min(99, c.quantity + quantity) }
-            : c,
-        );
-      }
-      return [
-        ...prev,
-        {
-          cartKey,
-          itemId: item.id,
-          name: item.name,
-          nameAr: item.nameAr,
-          nameEn: item.nameEn,
-          price: unitPrice,
-          basePrice: customizationPayload
-            ? customizationPayload.basePrice
-            : roundCurrency(item.price),
-          customizationTotal: customizationPayload?.optionsTotal,
-          customizations:
-            selectedCustomizations && selectedCustomizations.length > 0
-              ? selectedCustomizations
-              : undefined,
-          customizationUpdatedAtMs: customizationPayload?.configUpdatedAtMs,
-          imageUrl: item.imageUrl,
-          quantity,
-          note: cleanNote,
-          temp,
-        },
-      ];
+    const result = planCartAddItem({
+      cart,
+      item,
+      liveItem,
+      quantity,
+      note,
+      temp,
+      customizationPayload,
     });
+    if (!result.ok) {
+      showCartValidationError(result.error);
+      return;
+    }
 
-    setToastMessage(`${quantity}x ${getItemTitle(item, lang)}`);
+    setCart(result.cart);
+    setToastTone('success');
+    setToastMessage(`${quantity}x ${getItemTitle(liveItem, lang)}`);
   };
 
   const handleQuickAdd = async (item: MenuItem, temp?: TempChoice) => {
-    if (!item.inStock) return;
-
-    const cached = getCachedProductCustomization(item.id);
-    if (cached) {
-      if (hasCachedRequiredCustomization(item.id)) {
-        setSelectedItem(item);
-        return;
-      }
-      addToCart(item, 1, '', temp);
-      return;
-    }
+    const liveItem = menuItems.find((m) => m.id === item.id) ?? item;
+    if (!liveItem.inStock) return;
 
     const fetched = await fetchProductCustomizationOnce(item.id);
-    if (
-      fetched.status === 'ready' &&
-      fetched.config?.enabled &&
-      fetched.config.groups.some((g) => g.enabled && g.required)
-    ) {
-      setSelectedItem(item);
+    const outcome = resolveQuickAddOutcome(fetched);
+
+    if (outcome === 'blocked_unavailable') {
+      setToastTone('error');
+      setToastMessage(COPY[lang].quickAddConfigUnavailable);
       return;
     }
 
-    addToCart(item, 1, '', temp);
+    if (outcome === 'open_modal') {
+      setSelectedItem(liveItem);
+      return;
+    }
+
+    addToCart(liveItem, 1, '', temp);
   };
 
   const handleUpdateQty = (cartKey: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((c) => (c.cartKey === cartKey ? { ...c, quantity: c.quantity + delta } : c))
-        .filter((c) => c.quantity > 0),
-    );
+    const result = planCartUpdateQty({
+      cart,
+      cartKey,
+      delta,
+      menuItems,
+    });
+    if (!result.ok) {
+      showCartValidationError(result.error);
+      return;
+    }
+    setCart(result.cart);
   };
 
   const handleUpdateNote = (cartKey: string, note: string) => {
@@ -517,6 +593,14 @@ export default function App() {
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         return null;
       }
+      if (code === 'auth/credential-already-in-use') {
+        setAuthError(COPY[lang].errGoogleCredentialAlreadyInUse);
+        return null;
+      }
+      if (code === 'auth/network-request-failed') {
+        setAuthError(COPY[lang].errGoogleNetworkFailed);
+        return null;
+      }
       if (code === 'auth/configuration-not-found' || code === 'auth/operation-not-allowed') {
         setAuthError(
           lang === 'ar'
@@ -547,6 +631,7 @@ export default function App() {
     setMenuError(null);
     try {
       await seedPalmMetricMenuForAdmin();
+      setToastTone('success');
       setToastMessage('Palm Metric menu published to Firestore');
     } catch (err) {
       console.error('Failed to seed Palm Metric menu:', err);
@@ -635,72 +720,13 @@ export default function App() {
   };
 
   const handleReorder = (items: OrderLineItem[]) => {
-    const mergedMap = new Map<string, CartItem>();
+    const result = planReorderCart(items, menuItems);
+    if (!result.ok) {
+      showCartValidationError(result.error, 'reorder');
+      return;
+    }
 
-    items.forEach((line) => {
-      const canonicalId = canonicalizeProductId(line.itemId);
-      const catalogMatch = menuItems.find((m) => m.id === canonicalId || m.id === line.itemId);
-      const rawNote = (line.specialInstructions ?? line.note ?? '').trim();
-      let parsedTemp: TempChoice | undefined =
-        line.temperature === 'Hot'
-          ? 'hot'
-          : line.temperature === 'Cold'
-            ? 'cold'
-            : undefined;
-      let cleanNote = line.specialInstructions ? rawNote : rawNote;
-
-      if (!line.specialInstructions) {
-        if (rawNote.startsWith('Hot · ')) {
-          parsedTemp = 'hot';
-          cleanNote = rawNote.slice(6).trim();
-        } else if (rawNote === 'Hot') {
-          parsedTemp = 'hot';
-          cleanNote = '';
-        } else if (rawNote.startsWith('Cold · ')) {
-          parsedTemp = 'cold';
-          cleanNote = rawNote.slice(7).trim();
-        } else if (rawNote === 'Cold') {
-          parsedTemp = 'cold';
-          cleanNote = '';
-        }
-      }
-
-      const customizations =
-        Array.isArray(line.selectedCustomizations) && line.selectedCustomizations.length > 0
-          ? line.selectedCustomizations
-          : undefined;
-      const customTotal = customizations
-        ? roundCurrency(customizations.reduce((s, c) => s + c.additionalPrice, 0))
-        : line.customizationTotal;
-      const basePrice = catalogMatch
-        ? roundCurrency(catalogMatch.price)
-        : roundCurrency(line.basePrice ?? Math.max(0, line.price - (customTotal ?? 0)));
-      const unitPrice = roundCurrency(basePrice + (customTotal ?? 0));
-
-      const cartKey = buildCartKey(canonicalId, cleanNote, parsedTemp, customizations);
-      const existing = mergedMap.get(cartKey);
-      if (existing) {
-        existing.quantity = Math.min(99, existing.quantity + line.quantity);
-      } else {
-        mergedMap.set(cartKey, {
-          cartKey,
-          itemId: canonicalId,
-          name: catalogMatch?.name || line.name,
-          nameAr: catalogMatch?.nameAr || line.nameAr,
-          nameEn: catalogMatch?.nameEn,
-          price: unitPrice,
-          basePrice,
-          customizationTotal: customTotal,
-          customizations,
-          imageUrl: catalogMatch?.imageUrl || line.imageUrl,
-          quantity: Math.max(1, Math.min(99, line.quantity)),
-          note: cleanNote,
-          temp: parsedTemp,
-        });
-      }
-    });
-
-    setCart(Array.from(mergedMap.values()));
+    setCart(result.cart);
     navigate('checkout');
   };
 
@@ -956,18 +982,27 @@ export default function App() {
 
       {toastMessage && (
         <div
-          role="status"
+          role={toastTone === 'error' ? 'alert' : 'status'}
           aria-live="polite"
-          className="fixed bottom-24 left-1/2 z-40 -translate-x-1/2 flex items-center gap-2 rounded-2xl bg-[#132D23] border border-[#C9A227]/45 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#F5F0E6] shadow-xl"
+          className={`fixed bottom-24 left-1/2 z-40 -translate-x-1/2 flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm font-bold shadow-xl ${
+            toastTone === 'error'
+              ? 'bg-[#912018] border-[#FDA29B]/45 text-[#FFF5F5]'
+              : 'bg-[#132D23] border-[#C9A227]/45 text-[#F5F0E6]'
+          }`}
         >
-          <Check className="h-4 w-4 text-[#C9A227]" />
-          <span className="whitespace-nowrap">{toastMessage}</span>
+          {toastTone === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#FDE68A]" />
+          ) : (
+            <Check className="h-4 w-4 shrink-0 text-[#C9A227]" />
+          )}
+          <span className="max-w-[85vw] truncate sm:whitespace-nowrap">{toastMessage}</span>
         </div>
       )}
 
       <MenuItemModal
         lang={lang}
         item={selectedItem}
+        cart={cart}
         coffeeOptions={storeSettings.coffeeOptions}
         onClose={() => setSelectedItem(null)}
         onAddToCart={addToCart}

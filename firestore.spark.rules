@@ -2,9 +2,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Stage 04K Spark Migration Rules Proposal (LOCAL ARTIFACT ONLY — NOT DEPLOYED)
-    // Preserves PII isolation, admin verification hardening, and zero-trust financial rules.
-    // Replaces Cloud Function createPalmMetricOrder with Customer -> /orderRequests -> Admin -> /orders.
+    // =========================================================================
+    // PALM METRIC — STAGE 04N.2.4 UNIFIED SPARK SECURITY RULES (LOCAL ONLY)
+    // Shared identically between Customer App (Palm-Metric) & Admin App (palm-metric-admin-).
+    // NOTE: Production firestore.rules MUST remain separate and undeployed in local stages.
+    //
+    // SPARK ARCHITECTURE BOUNDARY & KNOWN LIMITATION:
+    // Because Firebase Spark Plan cannot run Cloud Functions / Admin SDK triggers,
+    // Firestore Security Rules enforce:
+    //   1. Customer zero-price /orderRequests submission (no prices, totals, or approval fields).
+    //   2. Strict PII isolation: customers read/list ONLY where customerUid == request.auth.uid.
+    //   3. Customers & anonymous users CANNOT create/update /orders, /menu, /admins, or approve requests.
+    //   4. Atomic 1:1 promotion invariant via deterministic /orders/ord_<requestId>,
+    //      unique /orderNumbers/<orderNumber> claim, and getAfter()/existsAfter() checks.
+    //   5. Immutable /admins/{uid} documents from all clients (manage via Console/Admin SDK only).
+    //   6. Append-only immutable /orderRequests/{requestId}/auditLogs/{auditId} (no updates or deletes).
+    // Known Spark Limitation:
+    //   Firestore Rules cannot iterate arbitrary array lengths (items[]) to compute server-side
+    //   catalog prices/discounts across /menu and /productCustomizations docs. Authoritative
+    //   pricing & managed inventory deduction rely on a verified Admin client transaction
+    //   until Blaze Cloud Functions or trusted backend infrastructure is enabled.
+    // =========================================================================
 
     // Global safety net: default deny everything unless explicitly allowed below.
     match /{document=**} {
@@ -28,14 +46,25 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isNonAnonymousUser() {
+      return isSignedIn()
+        && (!('firebase' in request.auth.token)
+            || !('sign_in_provider' in request.auth.token.firebase)
+            || request.auth.token.firebase.sign_in_provider != 'anonymous');
+    }
+
     // Query-safe verified admin check (no DB reads inside list rules).
     // Strictly forbids anonymous providers and unverified emails.
     function isVerifiedAdminToken() {
-      return isSignedIn()
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      return isNonAnonymousUser()
         && (
-          (
-            request.auth.token.email_verified == true
+          request.auth.uid in [
+            '39H76y4E55g5yX2uY0lE5bQ3a393',
+            'jPgFPc8KbsXaPrdkyrbCQSFDMOP2'
+          ]
+          || (
+            'email_verified' in request.auth.token
+            && request.auth.token.email_verified == true
             && 'email' in request.auth.token
             && request.auth.token.email is string
             && request.auth.token.email.lower() in [
@@ -45,7 +74,6 @@ service cloud.firestore {
               'tashflow26@gmail.com'
             ]
           )
-          || request.auth.uid in ['39H76y4E55g5yX2uY0lE5bQ3a393']
         );
     }
 
@@ -53,9 +81,9 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedAdminToken()
         || (
-          isSignedIn()
+          isNonAnonymousUser()
+          && 'email_verified' in request.auth.token
           && request.auth.token.email_verified == true
-          && request.auth.token.firebase.sign_in_provider != 'anonymous'
           && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         );
     }
@@ -119,7 +147,7 @@ service cloud.firestore {
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
-    // Menu & Offer item validation blueprint
+    // Menu & Offer item validation blueprint (supports Admin CRUD & atomic stock deduction)
     function isValidMenuItem(data) {
       return data.keys().size() >= 2 && data.keys().size() <= 64
         && data.keys().hasOnly([
@@ -179,8 +207,8 @@ service cloud.firestore {
         && (!('available' in data) || data.available is bool)
         && (!('outOfStock' in data) || data.outOfStock is bool)
         && (!('stockStatus' in data) || (data.stockStatus is string && data.stockStatus.size() <= 40))
-        && (!('stockQuantity' in data) || (data.stockQuantity is number && data.stockQuantity >= 0 && data.stockQuantity <= 1000000))
-        && (!('stockCount' in data) || (data.stockCount is number && data.stockCount >= 0 && data.stockCount <= 1000000))
+        && (!('stockQuantity' in data) || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 1000000))
+        && (!('stockCount' in data) || (data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 1000000))
         && (!('status' in data) || (data.status is string && data.status.size() <= 40))
         && (!('prepTime' in data) || (data.prepTime is string && data.prepTime.size() <= 40))
         && (!('supportsTemp' in data) || data.supportsTemp is bool)
@@ -212,7 +240,10 @@ service cloud.firestore {
 
     function isValidCategory(data) {
       return data.keys().size() >= 1 && data.keys().size() <= 15
-        && data.keys().hasOnly(['key', 'name', 'nameAr', 'nameEn', 'order', 'sortOrder', 'active', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'key', 'name', 'nameAr', 'nameEn', 'order', 'sortOrder',
+          'active', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'
+        ])
         && (!('key' in data) || (data.key is string && data.key.size() <= 80))
         && (!('name' in data) || (data.name is string && data.name.size() <= 80))
         && (!('nameAr' in data) || (data.nameAr is string && data.nameAr.size() <= 80))
@@ -227,6 +258,37 @@ service cloud.firestore {
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidCustomizationOption(opt) {
+      return opt is map
+        && opt.keys().hasAll(['id', 'name', 'additionalPrice', 'enabled', 'displayOrder'])
+        && opt.keys().hasOnly(['id', 'name', 'nameAr', 'additionalPrice', 'enabled', 'isDefault', 'displayOrder'])
+        && isValidId(opt.id) && opt.id.size() <= 80
+        && opt.name is string && opt.name.size() >= 1 && opt.name.size() <= 120
+        && (!('nameAr' in opt) || (opt.nameAr is string && opt.nameAr.size() <= 120))
+        && opt.additionalPrice is number && opt.additionalPrice >= 0 && opt.additionalPrice <= 5000
+        && opt.enabled is bool
+        && (!('isDefault' in opt) || opt.isDefault is bool)
+        && opt.displayOrder is number && opt.displayOrder >= 0 && opt.displayOrder <= 1000;
+    }
+
+    function isValidCustomizationGroup(group) {
+      return group is map
+        && group.keys().hasAll(['id', 'name', 'type', 'required', 'minSelections', 'maxSelections', 'displayOrder', 'enabled', 'options'])
+        && group.keys().hasOnly(['id', 'name', 'nameAr', 'type', 'required', 'minSelections', 'maxSelections', 'displayOrder', 'enabled', 'options'])
+        && isValidId(group.id) && group.id.size() <= 80
+        && group.name is string && group.name.size() >= 1 && group.name.size() <= 120
+        && (!('nameAr' in group) || (group.nameAr is string && group.nameAr.size() <= 120))
+        && group.type in ['single', 'multiple']
+        && group.required is bool
+        && group.minSelections is number && group.minSelections >= 0 && group.minSelections <= 50
+        && group.maxSelections is number && group.maxSelections >= 1 && group.maxSelections <= 50
+        && group.minSelections <= group.maxSelections
+        && group.displayOrder is number && group.displayOrder >= 0 && group.displayOrder <= 1000
+        && group.enabled is bool
+        && group.options is list && group.options.size() <= 40
+        && (group.options.size() == 0 || isValidCustomizationOption(group.options[0]));
+    }
+
     function isValidProductCustomization(data, productId) {
       return data.keys().hasAll(['productId', 'enabled', 'groups', 'schemaVersion'])
         && data.keys().hasOnly([
@@ -237,31 +299,7 @@ service cloud.firestore {
         && data.enabled is bool
         && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 100
         && data.groups is list && data.groups.size() <= 20
-        && (data.groups.size() == 0 || (
-          data.groups[0] is map
-          && data.groups[0].keys().hasAll(['id', 'name', 'type', 'required', 'minSelections', 'maxSelections', 'displayOrder', 'enabled', 'options'])
-          && data.groups[0].keys().hasOnly(['id', 'name', 'nameAr', 'type', 'required', 'minSelections', 'maxSelections', 'displayOrder', 'enabled', 'options'])
-          && data.groups[0].id is string && data.groups[0].id.size() >= 1 && data.groups[0].id.size() <= 80
-          && data.groups[0].name is string && data.groups[0].name.size() <= 120
-          && (!('nameAr' in data.groups[0]) || (data.groups[0].nameAr is string && data.groups[0].nameAr.size() <= 120))
-          && data.groups[0].type in ['single', 'multiple']
-          && data.groups[0].required is bool
-          && data.groups[0].minSelections is number && data.groups[0].minSelections >= 0 && data.groups[0].minSelections <= 50
-          && data.groups[0].maxSelections is number && data.groups[0].maxSelections >= 1 && data.groups[0].maxSelections <= 50
-          && data.groups[0].displayOrder is number
-          && data.groups[0].enabled is bool
-          && data.groups[0].options is list && data.groups[0].options.size() <= 40
-          && (data.groups[0].options.size() == 0 || (
-            data.groups[0].options[0] is map
-            && data.groups[0].options[0].keys().hasAll(['id', 'name', 'additionalPrice', 'enabled', 'displayOrder'])
-            && data.groups[0].options[0].keys().hasOnly(['id', 'name', 'nameAr', 'additionalPrice', 'enabled', 'isDefault', 'displayOrder'])
-            && data.groups[0].options[0].id is string && data.groups[0].options[0].id.size() >= 1 && data.groups[0].options[0].id.size() <= 80
-            && data.groups[0].options[0].name is string && data.groups[0].options[0].name.size() <= 120
-            && data.groups[0].options[0].additionalPrice is number && data.groups[0].options[0].additionalPrice >= 0 && data.groups[0].options[0].additionalPrice <= 5000
-            && data.groups[0].options[0].enabled is bool
-            && data.groups[0].options[0].displayOrder is number
-          ))
-        ))
+        && (data.groups.size() == 0 || isValidCustomizationGroup(data.groups[0]))
         && (!('allowSpecialInstructions' in data) || data.allowSpecialInstructions is bool)
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 200))
         && (!('createdAt' in data) || data.createdAt is timestamp)
@@ -275,6 +313,7 @@ service cloud.firestore {
           'announcement', 'announcementAr', 'heroTitle', 'heroTitleAr',
           'heroSubtitle', 'heroSubtitleAr',
           'milkSelectionEnabled', 'coconutMilkExtraPrice', 'hotColdSelectionEnabled',
+          'taxEnabled', 'taxRatePercent', 'discountEnabled', 'discountType', 'discountValue', 'discountLabel',
           'updatedAt', 'createdAt'
         ])
         && (!('storeOpen' in data) || data.storeOpen is bool)
@@ -290,11 +329,37 @@ service cloud.firestore {
         && (!('milkSelectionEnabled' in data) || data.milkSelectionEnabled is bool)
         && (!('coconutMilkExtraPrice' in data) || (data.coconutMilkExtraPrice is number && data.coconutMilkExtraPrice >= 0 && data.coconutMilkExtraPrice <= 500))
         && (!('hotColdSelectionEnabled' in data) || data.hotColdSelectionEnabled is bool)
+        && (!('taxEnabled' in data) || data.taxEnabled is bool)
+        && (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100))
+        && (!('discountEnabled' in data) || data.discountEnabled is bool)
+        && (!('discountType' in data) || (data.discountType is string && data.discountType in ['percent', 'fixed']))
+        && (!('discountValue' in data) || (data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 10000))
+        && (!('discountLabel' in data) || (data.discountLabel is string && data.discountLabel.size() <= 80))
         && (!('createdAt' in data) || data.createdAt is timestamp)
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
-    // Stage 04K Customer Order Request blueprint (NO prices, NO discounts, NO taxes, NO totals, NO admin approval fields)
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['mimeType', 'totalBytes', 'chunkCount', 'isPublic', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['mimeType', 'totalBytes', 'chunkCount', 'isPublic', 'inlineData', 'createdBy', 'createdAt'])
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
+        && data.totalBytes is int && data.totalBytes > 0 && data.totalBytes <= 16777216
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 40
+        && data.isPublic is bool
+        && (!('inlineData' in data) || (data.inlineData is string && data.inlineData.size() <= 800000))
+        && data.createdBy is string && data.createdBy == request.auth.uid && data.createdBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMediaChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'createdAt'])
+        && data.keys().hasOnly(['index', 'data', 'createdAt'])
+        && data.index is int && data.index >= 0 && data.index < 40
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 800000
+        && data.createdAt is timestamp;
+    }
+
+    // Stage 04K/04M.2 Customer Order Request blueprint (zero client prices, discounts, taxes, totals, or approval fields)
     function isValidOrderRequestItem(item) {
       return item is map
         && item.keys().hasAll(['itemId', 'quantity'])
@@ -330,11 +395,12 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'requestId', 'customerUid', 'customerName', 'customerContact',
-          'orderType', 'currency', 'lang', 'orderNote', 'items',
+          'requestId', 'requestReference', 'customerUid', 'customerName', 'customerContact',
+          'orderType', 'currency', 'lang', 'orderNote', 'pickupWindow', 'items',
           'status', 'requestSource', 'createdAt', 'updatedAt'
         ])
-        && data.requestId is string && data.requestId == docRequestId && data.requestId.size() >= 8 && data.requestId.size() <= 128
+        && data.requestId is string && data.requestId == docRequestId && isValidId(data.requestId) && data.requestId.size() >= 8
+        && (!('requestReference' in data) || (data.requestReference is string && data.requestReference.size() >= 5 && data.requestReference.size() <= 32 && data.requestReference.matches('^REQ-[a-zA-Z0-9_\\-]+$')))
         && data.customerUid is string && data.customerUid == request.auth.uid && data.customerUid.size() <= 128
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80
         && data.customerContact is string && data.customerContact.size() >= 4 && data.customerContact.size() <= 80
@@ -342,10 +408,11 @@ service cloud.firestore {
         && data.currency == 'SAR'
         && (!('lang' in data) || data.lang in ['ar', 'en'])
         && (!('orderNote' in data) || (data.orderNote is string && data.orderNote.size() <= 220))
+        && (!('pickupWindow' in data) || (data.pickupWindow is string && data.pickupWindow.size() <= 80))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
         && isValidOrderRequestItem(data.items[0])
         && data.status == 'pending_review'
-        && data.requestSource == 'customer-app-spark'
+        && data.requestSource in ['customer-app-spark', 'palm-metric-customer-preview']
         && data.createdAt == request.time
         && data.updatedAt == request.time;
     }
@@ -357,13 +424,13 @@ service cloud.firestore {
           'orderType', 'currency', 'items', 'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'requestId', 'customerUid', 'customerName', 'customerContact',
-          'orderType', 'currency', 'lang', 'orderNote', 'items',
+          'requestId', 'requestReference', 'customerUid', 'customerName', 'customerContact',
+          'orderType', 'currency', 'lang', 'orderNote', 'pickupWindow', 'items',
           'status', 'requestSource',
-          'reviewedBy', 'reviewedAt',
-          'verifiedBy', 'verifiedAt', 'verifiedTotalSar', 'verifiedPricing',
-          'approvedBy', 'approvedAt', 'approvedOrderId', 'approvedOrderNumber',
-          'rejectedBy', 'rejectedAt', 'rejectionReason',
+          'reviewedBy', 'reviewedByEmail', 'reviewedAt',
+          'verifiedBy', 'verifiedByEmail', 'verifiedAt', 'verifiedTotalSar', 'verifiedPricing',
+          'approvedBy', 'approvedByEmail', 'approvedAt', 'approvedOrderId', 'approvedOrderNumber',
+          'rejectedBy', 'rejectedByEmail', 'rejectedAt', 'rejectionReason',
           'createdAt', 'updatedAt'
         ])
         && data.requestId == existing().requestId
@@ -376,11 +443,15 @@ service cloud.firestore {
         && data.createdAt == existing().createdAt
         && (!('lang' in existing()) || ('lang' in data && data.lang == existing().lang))
         && (!('orderNote' in existing()) || ('orderNote' in data && data.orderNote == existing().orderNote))
+        && (!('pickupWindow' in existing()) || ('pickupWindow' in data && data.pickupWindow == existing().pickupWindow))
+        && (!('requestReference' in existing()) || ('requestReference' in data && data.requestReference == existing().requestReference))
         && (!('requestSource' in existing()) || ('requestSource' in data && data.requestSource == existing().requestSource))
         && data.status in ['pending_review', 'reviewing', 'verified', 'order_created', 'approved', 'rejected', 'cancelled']
         && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && (!('reviewedByEmail' in data) || (data.reviewedByEmail is string && data.reviewedByEmail.size() <= 200))
         && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
         && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 128))
+        && (!('verifiedByEmail' in data) || (data.verifiedByEmail is string && data.verifiedByEmail.size() <= 200))
         && (!('verifiedAt' in data) || data.verifiedAt is timestamp)
         && (!('verifiedTotalSar' in data) || (data.verifiedTotalSar is number && data.verifiedTotalSar >= 0 && data.verifiedTotalSar <= 100000))
         && (!('verifiedPricing' in data) || (
@@ -393,13 +464,16 @@ service cloud.firestore {
           && data.verifiedPricing.totalBillSar is number
           && data.verifiedPricing.totalBillSar >= 0
           && data.verifiedPricing.totalBillSar <= 100000
+          && (!('totalSar' in data.verifiedPricing) || data.verifiedPricing.totalSar == data.verifiedPricing.totalBillSar)
           && (!('verifiedTotalSar' in data) || data.verifiedPricing.totalBillSar == data.verifiedTotalSar)
         ))
         && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy == request.auth.uid && data.approvedBy.size() <= 128))
+        && (!('approvedByEmail' in data) || (data.approvedByEmail is string && data.approvedByEmail.size() <= 200))
         && (!('approvedAt' in data) || data.approvedAt is timestamp)
         && (!('approvedOrderId' in data) || (data.approvedOrderId is string && isValidId(data.approvedOrderId)))
         && (!('approvedOrderNumber' in data) || (data.approvedOrderNumber is string && data.approvedOrderNumber.size() >= 3 && data.approvedOrderNumber.size() <= 24))
         && (!('rejectedBy' in data) || (data.rejectedBy is string && data.rejectedBy == request.auth.uid && data.rejectedBy.size() <= 128))
+        && (!('rejectedByEmail' in data) || (data.rejectedByEmail is string && data.rejectedByEmail.size() <= 200))
         && (!('rejectedAt' in data) || data.rejectedAt is timestamp)
         && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
         && (
@@ -434,7 +508,7 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    // Canonical Order validation blueprints (aligned with Palm Metric Admin App)
+    // Canonical Order validation blueprints
     function isValidOrderLineItem(item) {
       return item is map
         && item.keys().hasAll(['itemId', 'name', 'price', 'quantity'])
@@ -459,15 +533,21 @@ service cloud.firestore {
         && (!('milkExtraPrice' in item) || (item.milkExtraPrice is number && item.milkExtraPrice >= 0 && item.milkExtraPrice <= 500));
     }
 
-    // Verified Admin-only order creation in Spark mode (blocks ALL customers & anonymous users)
+    // Verified Admin-only promoted order creation in Spark mode (blocks ALL customers & anonymous users)
     function isValidAdminOrderCreate(data, orderId) {
-      return data.keys().hasAll(['orderNumber', 'customerUid', 'customerName', 'customerContact', 'items', 'totalBill', 'status', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll([
+          'orderNumber', 'customerUid', 'customerName', 'customerContact',
+          'items', 'totalBill', 'status', 'sourceRequestId',
+          'paymentMethod', 'paymentStatus', 'approvedBy', 'approvedAt',
+          'createdAt', 'updatedAt'
+        ])
         && data.keys().hasOnly([
           'orderNumber', 'customerUid', 'customerName', 'customerContact',
           'items', 'subtotal', 'discountTotal', 'taxTotal', 'totalBill', 'currency', 'orderType',
           'status', 'notes', 'sourceApp', 'lang', 'idempotencyKey',
-          'pricingVersion', 'sourceRequestId', 'paymentMethod', 'paymentStatus',
-          'approvedBy', 'approvedAt', 'createdAt', 'updatedAt'
+          'pricingVersion', 'sourceRequestId', 'requestReference',
+          'paymentMethod', 'paymentStatus',
+          'approvedBy', 'approvedByEmail', 'approvedAt', 'createdAt', 'updatedAt'
         ])
         && data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 24 && data.orderNumber.matches('^[a-zA-Z0-9_\\-]+$')
         && data.customerUid is string && data.customerUid.size() >= 1 && data.customerUid.size() <= 128
@@ -482,28 +562,21 @@ service cloud.firestore {
         && (!('currency' in data) || data.currency == 'SAR')
         && (!('orderType' in data) || data.orderType == 'pickup')
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && (!('sourceRequestId' in data) || (data.sourceRequestId is string && isValidId(data.sourceRequestId)))
-        && (!('paymentMethod' in data) || data.paymentMethod == 'pay_on_pickup')
-        && (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'paid'])
-        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy == request.auth.uid && data.approvedBy.size() <= 128))
-        && (!('approvedAt' in data) || data.approvedAt == request.time)
-        && (
-          !('sourceRequestId' in data)
-          || (
-            'approvedBy' in data
-            && data.approvedBy == request.auth.uid
-            && 'approvedAt' in data
-            && data.approvedAt == request.time
-            && existsAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))
-            && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.approvedOrderId == orderId
-            && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.approvedOrderNumber == data.orderNumber
-            && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.status in ['order_created', 'approved']
-            && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.customerUid == data.customerUid
-            && existsAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber))
-            && getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data.orderId == orderId
-            && getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data.requestId == data.sourceRequestId
-          )
-        )
+        && (!('requestReference' in data) || (data.requestReference is string && data.requestReference.size() >= 3 && data.requestReference.size() <= 32))
+        && data.sourceRequestId is string && isValidId(data.sourceRequestId)
+        && data.paymentMethod == 'pay_on_pickup'
+        && data.paymentStatus in ['unpaid', 'paid']
+        && data.approvedBy is string && data.approvedBy == request.auth.uid && data.approvedBy.size() <= 128
+        && (!('approvedByEmail' in data) || (data.approvedByEmail is string && data.approvedByEmail.size() <= 200))
+        && data.approvedAt == request.time
+        && existsAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))
+        && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.approvedOrderId == orderId
+        && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.approvedOrderNumber == data.orderNumber
+        && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.status in ['order_created', 'approved']
+        && getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data.customerUid == data.customerUid
+        && existsAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber))
+        && getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data.orderId == orderId
+        && getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data.requestId == data.sourceRequestId
         && data.status == 'Pending'
         && data.createdAt == request.time
         && data.updatedAt == request.time;
@@ -528,8 +601,8 @@ service cloud.firestore {
           'orderNumber', 'customerUid', 'customerName', 'customerContact',
           'items', 'subtotal', 'discountTotal', 'taxTotal', 'totalBill', 'currency', 'orderType',
           'status', 'notes', 'sourceApp', 'lang', 'idempotencyKey',
-          'pricingVersion', 'sourceRequestId', 'paymentMethod', 'paymentStatus',
-          'approvedBy', 'approvedAt', 'createdAt', 'updatedAt'
+          'pricingVersion', 'sourceRequestId', 'requestReference', 'paymentMethod', 'paymentStatus',
+          'approvedBy', 'approvedByEmail', 'approvedAt', 'createdAt', 'updatedAt'
         ])
         && data.orderNumber == existing().orderNumber
         && data.customerUid == existing().customerUid
@@ -548,35 +621,56 @@ service cloud.firestore {
         && (!('idempotencyKey' in existing()) || data.idempotencyKey == existing().idempotencyKey)
         && (!('pricingVersion' in existing()) || data.pricingVersion == existing().pricingVersion)
         && (!('sourceRequestId' in existing()) || data.sourceRequestId == existing().sourceRequestId)
+        && (!('requestReference' in existing()) || data.requestReference == existing().requestReference)
         && (!('paymentMethod' in existing()) || data.paymentMethod == existing().paymentMethod)
         && (!('approvedBy' in existing()) || data.approvedBy == existing().approvedBy)
+        && (!('approvedByEmail' in existing()) || data.approvedByEmail == existing().approvedByEmail)
         && (!('approvedAt' in existing()) || data.approvedAt == existing().approvedAt)
         && data.status in ['Pending', 'Preparing', 'Ready', 'Completed', 'Cancelled']
         && data.updatedAt == request.time;
     }
 
-    function isValidOrderRequestAuditLog(data) {
-      return data.keys().hasAll(['requestId', 'action', 'adminUid', 'createdAt'])
+    function isValidOrderRequestAuditLog(data, pathRequestId) {
+      return data.keys().hasAll(['requestId', 'action', 'createdAt'])
+        && (('adminUid' in data && data.adminUid is string && data.adminUid == request.auth.uid && data.adminUid.size() <= 128)
+            || ('actorUid' in data && data.actorUid is string && data.actorUid == request.auth.uid && data.actorUid.size() <= 128))
+        && (!('adminUid' in data) || (data.adminUid is string && data.adminUid == request.auth.uid))
+        && (!('actorUid' in data) || (data.actorUid is string && data.actorUid == request.auth.uid))
         && data.keys().hasOnly([
-          'requestId', 'action', 'adminUid', 'adminEmail',
-          'previousStatus', 'newStatus', 'approvedOrderId',
-          'approvedOrderNumber', 'verifiedTotalSar', 'reason', 'details', 'createdAt'
+          'id', 'requestId', 'requestReference', 'action',
+          'adminUid', 'adminEmail', 'actorUid', 'actorEmail', 'actorRole',
+          'previousStatus', 'newStatus', 'fromStatus', 'toStatus',
+          'approvedOrderId', 'approvedOrderNumber', 'verifiedTotalSar',
+          'reason', 'rejectionReason', 'details', 'note',
+          'createdAtIso', 'createdAt'
         ])
-        && data.requestId is string && data.requestId.size() >= 1 && data.requestId.size() <= 128
+        && (!('id' in data) || (data.id is string && data.id.size() >= 1 && data.id.size() <= 128))
+        && data.requestId is string && data.requestId == pathRequestId && data.requestId.size() >= 1 && data.requestId.size() <= 128
+        && (!('requestReference' in data) || (data.requestReference is string && data.requestReference.size() >= 5 && data.requestReference.size() <= 32 && data.requestReference.matches('^REQ-[a-zA-Z0-9_\\-]+$')))
         && data.action in [
-          'start_review', 'verify_request', 'price_verification',
-          'approve_and_promote', 'reject_request', 'order_promotion',
-          'duplicate_approval_blocked', 'verification_blocked'
+          'create', 'start_review', 'verify_request', 'verify',
+          'price_verification', 'price_verified',
+          'approve_and_promote', 'approve',
+          'reject_request', 'reject',
+          'order_promotion', 'order_promoted',
+          'duplicate_approval_blocked', 'blocked_duplicate',
+          'verification_blocked', 'blocked_stock'
         ]
-        && data.adminUid is string && data.adminUid == request.auth.uid && data.adminUid.size() <= 128
         && (!('adminEmail' in data) || (data.adminEmail is string && data.adminEmail.size() <= 200))
+        && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 200))
+        && (!('actorRole' in data) || data.actorRole == 'admin')
         && (!('previousStatus' in data) || (data.previousStatus is string && data.previousStatus.size() <= 40))
         && (!('newStatus' in data) || (data.newStatus is string && data.newStatus.size() <= 40))
+        && (!('fromStatus' in data) || (data.fromStatus is string && data.fromStatus.size() <= 40))
+        && (!('toStatus' in data) || (data.toStatus is string && data.toStatus.size() <= 40))
         && (!('approvedOrderId' in data) || (data.approvedOrderId is string && data.approvedOrderId.size() <= 128))
         && (!('approvedOrderNumber' in data) || (data.approvedOrderNumber is string && data.approvedOrderNumber.size() <= 24))
         && (!('verifiedTotalSar' in data) || (data.verifiedTotalSar is number && data.verifiedTotalSar >= 0 && data.verifiedTotalSar <= 100000))
         && (!('reason' in data) || (data.reason is string && data.reason.size() <= 300))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
         && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 64))
         && data.createdAt == request.time;
     }
 
@@ -630,7 +724,9 @@ service cloud.firestore {
     match /menu/{itemId} {
       allow get: if isValidId(itemId);
       allow list: if isVerifiedAdminToken() || resource.data.inStock == true;
-      allow create, update: if isValidId(itemId) && isAdmin() && isValidMenuItem(incoming());
+      allow create: if isValidId(itemId) && isAdmin() && isValidMenuItem(incoming());
+      allow update: if isValidId(itemId) && isAdmin() && isValidMenuItem(incoming())
+        && (!('createdAt' in existing()) || !('createdAt' in incoming()) || incoming().createdAt == existing().createdAt);
       allow delete: if isValidId(itemId) && isAdmin();
     }
 
@@ -645,12 +741,12 @@ service cloud.firestore {
     // Per-product customization groups & options: public single-doc get, strictly admin writes
     match /productCustomizations/{productId} {
       allow get: if isValidId(productId);
-      allow list: if isVerifiedAdminToken();
+      allow list: if isVerifiedAdminToken() || ('enabled' in resource.data && resource.data.enabled == true);
       allow create, update: if isValidId(productId) && isAdmin() && isValidProductCustomization(incoming(), productId);
       allow delete: if isValidId(productId) && isAdmin();
     }
 
-    // Storefront & coffee options settings controlled by Admin App
+    // Storefront & coffee/pricing settings controlled by Admin App
     match /settings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if isVerifiedAdminToken();
@@ -662,18 +758,18 @@ service cloud.firestore {
     match /mediaAssets/{assetId} {
       allow get: if isValidId(assetId);
       allow list: if isVerifiedAdminToken();
-      allow create, update, delete: if isValidId(assetId) && isAdmin();
+      allow create, update: if isValidId(assetId) && isAdmin() && isValidMediaAsset(incoming());
+      allow delete: if isValidId(assetId) && isAdmin();
 
       match /chunks/{chunkId} {
         allow get: if isValidId(assetId) && isValidId(chunkId);
         allow list: if isVerifiedAdminToken();
-        allow create, update, delete: if isValidId(assetId) && isValidId(chunkId) && isAdmin();
+        allow create, update: if isValidId(assetId) && isValidId(chunkId) && isAdmin() && isValidMediaChunk(incoming());
+        allow delete: if isValidId(assetId) && isValidId(chunkId) && isAdmin();
       }
     }
 
-    // Order Requests (Stage 04K Spark Checkout):
-    // Signed-in customer (including anonymous guest) creates request bound strictly to own customerUid.
-    // Customers can read/list only their own requests; only verified Admins can update/approve/reject or delete.
+    // Order Requests (Stage 04K/04M.2/04N.2.4): Zero-price customer submission -> Verified Admin review/promotion
     match /orderRequests/{requestId} {
       allow get: if isValidId(requestId) && isSignedIn() && (
         isAdmin() || ('customerUid' in existing() && existing().customerUid == request.auth.uid)
@@ -683,11 +779,31 @@ service cloud.firestore {
       );
       allow create: if isValidId(requestId) && isSignedIn() && isValidOrderRequestCreate(incoming(), requestId);
       allow update: if isValidId(requestId) && isAdmin() && isValidOrderRequestAdminUpdate(incoming(), requestId);
-      allow delete: if isValidId(requestId) && isAdmin();
+      allow delete: if false;
+
+      // Append-only nested Admin Audit Logs for order requests (never customer-readable or mutable)
+      match /auditLogs/{auditId} {
+        allow get: if isValidId(requestId) && isValidId(auditId) && isAdmin();
+        allow list: if isVerifiedAdminToken();
+        allow create: if isValidId(requestId) && isValidId(auditId) && isAdmin()
+          && (
+            exists(/databases/$(database)/documents/orderRequests/$(requestId))
+            || existsAfter(/databases/$(database)/documents/orderRequests/$(requestId))
+          )
+          && isValidOrderRequestAuditLog(incoming(), requestId);
+        allow update, delete: if false;
+      }
     }
 
-    // Orders: Strict PII isolation & Admin-Verified Creation (Spark Mode).
-    // Finalized orders CANNOT be created by customers or anonymous users.
+    // Unique Official Order Numbers Reservation Index (prevents PM-XXXXXX collisions)
+    match /orderNumbers/{orderNumber} {
+      allow get: if isValidId(orderNumber) && isAdmin();
+      allow list: if isVerifiedAdminToken();
+      allow create: if isValidId(orderNumber) && isAdmin() && isValidOrderNumberClaim(incoming(), orderNumber);
+      allow update, delete: if false;
+    }
+
+    // Official Orders: Strict PII isolation & Admin-promoted-only creation in Spark mode.
     // Customers can ONLY read/list orders where customerUid == request.auth.uid.
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isSignedIn() && (
@@ -702,7 +818,7 @@ service cloud.firestore {
       allow delete: if isValidId(orderId) && isAdmin();
     }
 
-    // Idempotency ledger: preserved for rollback compatibility, strictly server-only
+    // Idempotency ledger: strictly server-only (zero client access)
     match /idempotencyKeys/{keyId} {
       allow read, write: if false;
     }
@@ -728,23 +844,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
     }
 
-    // Unique Official Order Number registry (prevents PM-XXXXXX collisions; immutable once claimed)
-    match /orderNumbers/{orderNumber} {
-      allow get: if isValidId(orderNumber) && isAdmin();
-      allow list: if isVerifiedAdminToken();
-      allow create: if isValidId(orderNumber) && isAdmin() && isValidOrderNumberClaim(incoming(), orderNumber);
-      allow update, delete: if false;
-    }
-
-    // Immutable Admin Order Request Audit Trail (customers denied; admins append-only)
-    match /orderRequestAuditLogs/{auditId} {
-      allow get: if isValidId(auditId) && isAdmin();
-      allow list: if isVerifiedAdminToken();
-      allow create: if isValidId(auditId) && isAdmin() && isValidOrderRequestAuditLog(incoming());
-      allow update, delete: if false;
-    }
-
-    // Admins registry
+    // Admins registry: Strictly immutable from client apps (provisioned via Admin SDK / Console only)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isSignedIn() && (request.auth.uid == adminId || isAdmin());
       allow list: if isVerifiedAdminToken();

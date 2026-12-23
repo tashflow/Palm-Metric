@@ -11,6 +11,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { COPY } from '../data/i18n';
 import { subscribeCustomerOrders } from '../lib/firestoreSync';
 import { formatPrice, getOrderStatusLabel } from '../lib/format';
+import { reconcileOrderListWithTerminalGuard } from '../lib/orderStatus';
 import type { GeoLocation, Language, Order, OrderLineItem, UserAccount } from '../types';
 import { DeliveryMapPicker } from './GoogleMapsLocation';
 
@@ -69,7 +70,7 @@ export function AccountPage({
     const unsub = subscribeCustomerOrders(
       uid,
       (orders) => {
-        setPastOrders(orders);
+        setPastOrders((prev) => reconcileOrderListWithTerminalGuard(prev, orders));
         setLoadingOrders(false);
       },
       () => {

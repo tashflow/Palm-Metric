@@ -1,7 +1,14 @@
-import { initializeApp } from 'firebase/app';
+import {
+  getApp,
+  getApps,
+  initializeApp,
+  type FirebaseApp,
+  type FirebaseOptions,
+} from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
+  linkWithPopup,
   signInAnonymously,
   signInWithPopup,
   signOut,
@@ -20,26 +27,80 @@ import {
 import { getFunctions } from 'firebase/functions';
 import { getDownloadURL, getStorage, ref } from 'firebase/storage';
 
+export const EXPECTED_FIREBASE_PROJECT_ID = 'palm-metric-app' as const;
+export const EXPECTED_FIRESTORE_DATABASE_ID = '(default)' as const;
+
+export class FirebaseProjectIdentityError extends Error {
+  readonly code = 'firebase/invalid-project-identity';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'FirebaseProjectIdentityError';
+  }
+}
+
+export function assertExpectedFirebaseProjectId(
+  projectId: unknown,
+): asserts projectId is typeof EXPECTED_FIREBASE_PROJECT_ID {
+  if (typeof projectId !== 'string' || projectId.trim().length === 0) {
+    throw new FirebaseProjectIdentityError(
+      `Firebase configuration error: projectId is missing or empty; expected "${EXPECTED_FIREBASE_PROJECT_ID}".`,
+    );
+  }
+  if (projectId !== EXPECTED_FIREBASE_PROJECT_ID) {
+    throw new FirebaseProjectIdentityError(
+      `Firebase configuration error: unexpected projectId; expected "${EXPECTED_FIREBASE_PROJECT_ID}".`,
+    );
+  }
+}
+
+export interface FirebaseAppBootstrapAdapter {
+  getApps: () => readonly FirebaseApp[];
+  getApp: () => FirebaseApp;
+  initializeApp: (config: FirebaseOptions) => FirebaseApp;
+}
+
+const defaultFirebaseAppBootstrapAdapter: FirebaseAppBootstrapAdapter = {
+  getApps,
+  getApp,
+  initializeApp,
+};
+
+export function initializeVerifiedFirebaseApp(
+  config: FirebaseOptions,
+  adapter: FirebaseAppBootstrapAdapter = defaultFirebaseAppBootstrapAdapter,
+): FirebaseApp {
+  assertExpectedFirebaseProjectId(config?.projectId);
+
+  const existingApps = adapter.getApps();
+  const resolvedApp =
+    existingApps.length > 0 ? adapter.getApp() : adapter.initializeApp(config);
+
+  assertExpectedFirebaseProjectId(resolvedApp?.options?.projectId);
+  return resolvedApp;
+}
+
 // Connected to the same Firebase project ("palm-metric-app") used by the Palm Metric Admin App
 const firebaseConfig = {
   apiKey: 'AIzaSyBmmyvlE3GKl8PVc1LHNBZOsl_MkqCWPlo',
   authDomain: 'palm-metric-app.firebaseapp.com',
-  projectId: 'palm-metric-app',
+  projectId: EXPECTED_FIREBASE_PROJECT_ID,
   storageBucket: 'palm-metric-app.firebasestorage.app',
   messagingSenderId: '522581928710',
   appId: '1:522581928710:web:993ecee99d938707fc8c87',
   measurementId: 'G-2JWQ84KMLT',
 };
 
-const app = initializeApp(firebaseConfig);
+const app = initializeVerifiedFirebaseApp(firebaseConfig);
 
+export const activeProjectId = app.options.projectId as typeof EXPECTED_FIREBASE_PROJECT_ID;
+export const activeFirestoreDatabaseId = EXPECTED_FIRESTORE_DATABASE_ID;
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 const functionsRegion =
   import.meta.env?.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1';
 export const functions = getFunctions(app, functionsRegion);
-export const activeProjectId = firebaseConfig.projectId;
 
 export enum OperationType {
   CREATE = 'create',
@@ -107,11 +168,111 @@ async function testConnection() {
 
 void testConnection();
 
+export type GoogleAuthFlowErrorCode =
+  | 'credential-already-in-use'
+  | 'popup-cancelled'
+  | 'configuration-error'
+  | 'unauthorized-domain'
+  | 'network-error'
+  | 'unknown';
+
+export class GoogleAuthFlowError extends Error {
+  readonly code: string;
+  readonly flowCode: GoogleAuthFlowErrorCode;
+
+  constructor(code: string, message: string, flowCode: GoogleAuthFlowErrorCode) {
+    super(message);
+    this.name = 'GoogleAuthFlowError';
+    this.code = code;
+    this.flowCode = flowCode;
+  }
+}
+
+export interface GoogleSignInAdapter {
+  getCurrentUser: () => User | null;
+  createProvider: () => GoogleAuthProvider;
+  linkWithPopup: (user: User, provider: GoogleAuthProvider) => Promise<{ user: User }>;
+  signInWithPopup: (provider: GoogleAuthProvider) => Promise<{ user: User }>;
+}
+
+const defaultGoogleSignInAdapter: GoogleSignInAdapter = {
+  getCurrentUser: () => auth.currentUser,
+  createProvider: () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    return provider;
+  },
+  linkWithPopup: (user, provider) => linkWithPopup(user, provider),
+  signInWithPopup: (provider) => signInWithPopup(auth, provider),
+};
+
+function extractFirebaseAuthErrorCode(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const raw = (err as { code?: unknown }).code;
+    if (typeof raw === 'string') return raw.trim();
+  }
+  return '';
+}
+
+function mapGoogleAuthError(err: unknown): GoogleAuthFlowError {
+  if (err instanceof GoogleAuthFlowError) return err;
+  const code = extractFirebaseAuthErrorCode(err) || 'auth/unknown';
+  const rawMessage = err instanceof Error ? err.message : String(err);
+
+  if (code === 'auth/credential-already-in-use') {
+    return new GoogleAuthFlowError(
+      code,
+      'This Google account is already associated with an existing account. Your guest session and orders remain preserved.',
+      'credential-already-in-use',
+    );
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return new GoogleAuthFlowError(code, 'Google sign-in popup was cancelled.', 'popup-cancelled');
+  }
+  if (code === 'auth/configuration-not-found' || code === 'auth/operation-not-allowed') {
+    return new GoogleAuthFlowError(code, rawMessage || 'Google Sign-In is disabled.', 'configuration-error');
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return new GoogleAuthFlowError(code, rawMessage || 'Unauthorized domain.', 'unauthorized-domain');
+  }
+  if (code === 'auth/network-request-failed') {
+    return new GoogleAuthFlowError(code, 'Network error during Google sign-in.', 'network-error');
+  }
+  return new GoogleAuthFlowError(code, rawMessage || 'Unable to complete Google sign-in.', 'unknown');
+}
+
+export async function signInWithGooglePreservingGuest(
+  adapter: GoogleSignInAdapter = defaultGoogleSignInAdapter,
+): Promise<User> {
+  const existingUser = adapter.getCurrentUser();
+  const provider = adapter.createProvider();
+
+  if (existingUser?.isAnonymous) {
+    try {
+      const linked = await adapter.linkWithPopup(existingUser, provider);
+      return linked.user;
+    } catch (err) {
+      const code = extractFirebaseAuthErrorCode(err);
+      if (code === 'auth/provider-already-linked') {
+        // Guest UID is already linked; preserve existing identity safely.
+        return adapter.getCurrentUser() ?? existingUser;
+      }
+      // Never fall back to signInWithPopup from an anonymous session:
+      // switching UIDs would orphan guest-owned /orderRequests and /orders.
+      throw mapGoogleAuthError(err);
+    }
+  }
+
+  try {
+    const cred = await adapter.signInWithPopup(provider);
+    return cred.user;
+  } catch (err) {
+    throw mapGoogleAuthError(err);
+  }
+}
+
 export async function signInWithGoogle(): Promise<User> {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user;
+  return signInWithGooglePreservingGuest();
 }
 
 let pendingGuestSignIn: Promise<{ user: User | null; errorCode?: string }> | null = null;

@@ -3,7 +3,10 @@ import { Check, Copy, ExternalLink, Info, Minus, Plus, RotateCcw, SearchX, Slide
 import { COPY } from '../data/i18n';
 import { activeProjectId } from '../lib/firebase';
 import { getCategoryArtwork } from '../lib/brandMedia';
-import { resolveItemSupportsTemperature } from '../lib/customization';
+import {
+  getMaxAllowedQtyForItem,
+  resolveItemSupportsTemperature,
+} from '../lib/customization';
 import {
   buildCartKey,
   formatPrice,
@@ -215,11 +218,21 @@ service cloud.firestore {
   const itemSupportsTemp = (item: MenuItem): boolean =>
     resolveItemSupportsTemperature(item, [], storeSettings?.coffeeOptions);
 
-  const getCartQuantity = (item: MenuItem): { cartKey: string; qty: number } => {
+  const getCartQuantity = (
+    item: MenuItem,
+  ): { cartKey: string; qty: number; skuQty: number; maxQty: number } => {
     const temp = itemSupportsTemp(item) ? getTempForItem(item.id) : undefined;
     const exactKey = buildCartKey(item.id, '', temp);
     const found = cart.find((c) => c.cartKey === exactKey);
-    return { cartKey: exactKey, qty: found?.quantity ?? 0 };
+    const skuQty = cart
+      .filter((c) => c.itemId === item.id)
+      .reduce((sum, c) => sum + (Number.isFinite(c.quantity) ? c.quantity : 0), 0);
+    return {
+      cartKey: exactKey,
+      qty: found?.quantity ?? 0,
+      skuQty,
+      maxQty: getMaxAllowedQtyForItem(item),
+    };
   };
 
   const spotlightEntries = useMemo<SpotlightEntry[]>(
@@ -629,7 +642,8 @@ service cloud.firestore {
             const outOfStock = !item.inStock;
             const showsTemp = itemSupportsTemp(item);
             const currentTemp = showsTemp ? getTempForItem(item.id) : undefined;
-            const { cartKey, qty } = getCartQuantity(item);
+            const { cartKey, qty, skuQty, maxQty } = getCartQuantity(item);
+            const atMaxStock = skuQty >= maxQty;
             const primaryName = getItemTitle(item, lang);
             const secondaryName = getItemSecondaryTitle(item, lang);
             const descriptionText = getItemDescription(item, lang);
@@ -704,6 +718,14 @@ service cloud.firestore {
                       <span className={outOfStock ? 'text-[#912018] shrink-0' : 'text-[#2D6249] shrink-0'}>
                         {outOfStock ? t.outOfStockLabel : t.inStockLabel}
                       </span>
+                      {!outOfStock && typeof item.stockQuantity === 'number' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-en text-[#8C6E10] shrink-0">
+                            {t.stockRemainingBadge.replace('{count}', String(item.stockQuantity))}
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <button
@@ -791,8 +813,9 @@ service cloud.firestore {
                   ) : qty === 0 ? (
                     <button
                       type="button"
+                      disabled={atMaxStock}
                       onClick={() => onQuickAdd(item, currentTemp)}
-                      className="palm-btn-gold h-11 rounded-xl px-3.5 text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="palm-btn-gold h-11 rounded-xl px-3.5 text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                       <span>{t.addBtn}</span>
@@ -812,9 +835,10 @@ service cloud.firestore {
                       </span>
                       <button
                         type="button"
+                        disabled={atMaxStock}
                         onClick={() => onUpdateQty(cartKey, 1)}
                         aria-label="Increase quantity"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#C9A227] text-[#142A20] hover:bg-[#D4AE34] cursor-pointer"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#C9A227] text-[#142A20] hover:bg-[#D4AE34] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                       </button>

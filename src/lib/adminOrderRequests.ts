@@ -33,6 +33,7 @@ import type {
   CoffeeOptionsSettings,
   OrderRequest,
   OrderRequestAuditEntry,
+  PricingConfigSettings,
   ProductCustomizationConfig,
   VerifiedPricingBreakdown,
 } from '../types';
@@ -106,6 +107,7 @@ export interface AdminOrderRequestTransactionAdapter {
   getMenuDoc(itemId: string): Promise<AuthoritativeMenuRecord | null>;
   getCustomizationDoc(itemId: string): Promise<ProductCustomizationConfig | null>;
   getCoffeeOptions(): Promise<CoffeeOptionsSettings | null>;
+  getPricingConfig?(): Promise<PricingConfigSettings | null>;
   getOrderNumberClaim?(orderNumber: string): Promise<DocumentData | null>;
   updateOrderRequest(requestId: string, fullDoc: Record<string, unknown>): void;
   setOrder(orderId: string, docData: Record<string, unknown>): void;
@@ -138,6 +140,20 @@ function parseCoffeeOptionsDoc(data: DocumentData | undefined): CoffeeOptionsSet
   };
 }
 
+function parsePricingConfigDoc(data: DocumentData | undefined): PricingConfigSettings | null {
+  if (!data) return null;
+  return {
+    discountEnabled: typeof data.discountEnabled === 'boolean' ? data.discountEnabled : false,
+    discountType: data.discountType === 'percent' || data.discountType === 'fixed' ? data.discountType : 'fixed',
+    discountValue: typeof data.discountValue === 'number' && Number.isFinite(data.discountValue) ? data.discountValue : 0,
+    ...(typeof data.discountLabel === 'string' && data.discountLabel.trim()
+      ? { discountLabel: data.discountLabel.trim().slice(0, 80) }
+      : {}),
+    taxEnabled: typeof data.taxEnabled === 'boolean' ? data.taxEnabled : false,
+    taxRatePercent: typeof data.taxRatePercent === 'number' && Number.isFinite(data.taxRatePercent) ? data.taxRatePercent : 0,
+  };
+}
+
 export const defaultAdminOrderRequestStore: AdminOrderRequestStoreAdapter = {
   async runTransaction<T>(fn: (tx: AdminOrderRequestTransactionAdapter) => Promise<T>): Promise<T> {
     return runTransaction(db, async (tx) => {
@@ -165,6 +181,15 @@ export const defaultAdminOrderRequestStore: AdminOrderRequestStoreAdapter = {
           if (!snap.exists()) return null;
           return parseCoffeeOptionsDoc(snap.data());
         },
+        async getPricingConfig() {
+          try {
+            const snap = await tx.get(doc(db, 'settings', 'pricing'));
+            if (!snap.exists()) return null;
+            return parsePricingConfigDoc(snap.data());
+          } catch {
+            return null;
+          }
+        },
         async getOrderNumberClaim(orderNumber: string) {
           const snap = await tx.get(doc(db, 'orderNumbers', orderNumber));
           return snap.exists() ? snap.data() : null;
@@ -176,7 +201,15 @@ export const defaultAdminOrderRequestStore: AdminOrderRequestStoreAdapter = {
           tx.set(doc(db, 'orders', orderId), docData);
         },
         setAuditLog(auditId: string, auditDoc: Record<string, unknown>) {
-          tx.set(doc(db, 'orderRequestAuditLogs', auditId), auditDoc);
+          const targetRequestId = String(auditDoc.requestId ?? '').trim();
+          if (!targetRequestId) {
+            throw new AdminApprovalError(
+              'invalid-argument',
+              'Audit log document is missing requestId for nested /orderRequests/{requestId}/auditLogs write.',
+              'INVALID_AUDIT_REQUEST_ID',
+            );
+          }
+          tx.set(doc(db, 'orderRequests', targetRequestId, 'auditLogs', auditId), auditDoc);
         },
         updateMenuDoc(itemId: string, fullMenuDoc: Record<string, unknown>) {
           tx.update(doc(db, 'menu', itemId), fullMenuDoc);
@@ -205,6 +238,7 @@ function buildAuditLogId(requestId: string, action: AdminOrderRequestAuditAction
 
 function createAuditPayload(params: {
   requestId: string;
+  requestReference?: string;
   action: AdminOrderRequestAuditAction;
   admin: AdminActor;
   previousStatus?: string;
@@ -216,8 +250,14 @@ function createAuditPayload(params: {
   details?: string;
   ts: unknown;
 }): Record<string, unknown> {
+  const cleanRef =
+    typeof params.requestReference === 'string' &&
+    /^REQ-[a-zA-Z0-9_-]{1,28}$/.test(params.requestReference.trim())
+      ? params.requestReference.trim()
+      : undefined;
   return stripUndefinedDeep({
     requestId: params.requestId,
+    ...(cleanRef ? { requestReference: cleanRef } : {}),
     action: params.action,
     adminUid: params.admin.uid,
     ...(params.admin.email ? { adminEmail: params.admin.email.slice(0, 200) } : {}),
@@ -235,6 +275,9 @@ function createAuditPayload(params: {
 function preserveExistingRequestCore(requestId: string, raw: DocumentData): Record<string, unknown> {
   return stripUndefinedDeep({
     requestId: raw.requestId || requestId,
+    ...(typeof raw.requestReference === 'string' && raw.requestReference.trim()
+      ? { requestReference: raw.requestReference.trim() }
+      : {}),
     customerUid: raw.customerUid,
     customerName: raw.customerName,
     customerContact: raw.customerContact,
@@ -242,6 +285,7 @@ function preserveExistingRequestCore(requestId: string, raw: DocumentData): Reco
     currency: raw.currency || 'SAR',
     ...(raw.lang === 'ar' || raw.lang === 'en' ? { lang: raw.lang } : {}),
     ...(raw.orderNote !== undefined ? { orderNote: raw.orderNote } : {}),
+    ...(raw.pickupWindow !== undefined ? { pickupWindow: raw.pickupWindow } : {}),
     items: raw.items,
     ...(raw.requestSource ? { requestSource: raw.requestSource } : {}),
     createdAt: raw.createdAt,
@@ -279,8 +323,9 @@ async function loadCatalogLookupForRequest(
   request: OrderRequest,
 ): Promise<AuthoritativeCatalogLookup> {
   const uniqueIds = Array.from(new Set(request.items.map((item) => item.itemId.trim()).filter(Boolean)));
-  const [coffeeOptions, menuList, customList] = await Promise.all([
+  const [coffeeOptions, pricingConfig, menuList, customList] = await Promise.all([
     tx.getCoffeeOptions(),
+    tx.getPricingConfig ? tx.getPricingConfig() : Promise.resolve(null),
     Promise.all(uniqueIds.map((id) => tx.getMenuDoc(id))),
     Promise.all(uniqueIds.map((id) => tx.getCustomizationDoc(id))),
   ]);
@@ -296,6 +341,7 @@ async function loadCatalogLookupForRequest(
     getMenuDoc: (itemId) => menuMap.get(itemId) ?? null,
     getCustomizationDoc: (itemId) => customMap.get(itemId) ?? null,
     coffeeOptions: coffeeOptions ?? DEFAULT_COFFEE_OPTIONS,
+    pricingConfig: pricingConfig ?? null,
   };
 }
 
@@ -321,6 +367,14 @@ export async function startOrderRequestReview(params: {
       return mapped;
     }
 
+    if (status === 'unknown') {
+      throw new AdminApprovalError(
+        'failed-precondition',
+        `Cannot start review for request "${requestId}" with unsupported status "${mapped.rawStatus ?? String(raw.status ?? '')}".`,
+        'UNSUPPORTED_REQUEST_STATUS',
+      );
+    }
+
     if (status !== 'pending_review') {
       throw new AdminApprovalError(
         'failed-precondition',
@@ -344,6 +398,7 @@ export async function startOrderRequestReview(params: {
       buildAuditLogId(requestId, 'start_review', nowMs),
       createAuditPayload({
         requestId,
+        requestReference: mapped.requestReference,
         action: 'start_review',
         admin,
         previousStatus: status,
@@ -381,14 +436,21 @@ export async function verifyOrderRequestPricing(params: {
     const mapped = mapOrderRequestSnapshot(requestId, raw);
     const status = normalizeOrderRequestStatus(raw.status);
 
-    if (status === 'order_created' || status === 'approved') {
+    if (status === 'unknown') {
+      throw new AdminApprovalError(
+        'failed-precondition',
+        `Cannot verify order request "${requestId}" with unsupported status "${mapped.rawStatus ?? String(raw.status ?? '')}".`,
+        'UNSUPPORTED_REQUEST_STATUS',
+      );
+    }
+    if (status === 'order_created') {
       throw new AdminApprovalError(
         'failed-precondition',
         'Order request has already been promoted to an active order.',
         'ALREADY_PROMOTED',
       );
     }
-    if (status === 'rejected' || status === 'cancelled') {
+    if (status === 'rejected') {
       throw new AdminApprovalError(
         'failed-precondition',
         `Cannot verify a ${status} order request.`,
@@ -419,6 +481,7 @@ export async function verifyOrderRequestPricing(params: {
       buildAuditLogId(requestId, 'verify_request', nowMs),
       createAuditPayload({
         requestId,
+        requestReference: mapped.requestReference,
         action: 'verify_request',
         admin,
         previousStatus: status,
@@ -432,6 +495,7 @@ export async function verifyOrderRequestPricing(params: {
       buildAuditLogId(requestId, 'price_verification', nowMs + 1),
       createAuditPayload({
         requestId,
+        requestReference: mapped.requestReference,
         action: 'price_verification',
         admin,
         previousStatus: status,
@@ -499,8 +563,24 @@ export async function approveAndPromoteOrderRequest(params: {
       ? await tx.getOrder(mappedApprovedOrderId)
       : null;
 
+    // Step 0: Fail closed on unknown/unsupported status BEFORE any replay or promotion
+    if (currentStatus === 'unknown') {
+      if (existingDeterministicOrder !== null || mappedApprovedOrder !== null) {
+        throw new AdminApprovalError(
+          'failed-precondition',
+          `Inconsistent state: request "${requestId}" has unsupported status "${mapped.rawStatus ?? String(rawReq.status ?? '')}" yet a linked /orders document exists.`,
+          'INCONSISTENT_PROMOTION_STATE',
+        );
+      }
+      throw new AdminApprovalError(
+        'failed-precondition',
+        `Cannot approve request "${requestId}" because its status "${mapped.rawStatus ?? String(rawReq.status ?? '')}" is unsupported.`,
+        'UNSUPPORTED_REQUEST_STATUS',
+      );
+    }
+
     // Step 1: Reject/cancel terminal check ALWAYS executes before any idempotent replay
-    if (currentStatus === 'rejected' || currentStatus === 'cancelled') {
+    if (currentStatus === 'rejected') {
       if (existingDeterministicOrder !== null || mappedApprovedOrder !== null) {
         throw new AdminApprovalError(
           'failed-precondition',
@@ -516,7 +596,7 @@ export async function approveAndPromoteOrderRequest(params: {
     }
 
     // Step 2: Relationship invariant validation & safe idempotent replay
-    if (currentStatus === 'order_created' || currentStatus === 'approved') {
+    if (currentStatus === 'order_created') {
       const targetOrderId = mapped.approvedOrderId || deterministicOrderId;
       const targetOrder = mappedApprovedOrderId ? mappedApprovedOrder : existingDeterministicOrder;
       if (!targetOrder) {
@@ -538,7 +618,10 @@ export async function approveAndPromoteOrderRequest(params: {
 
       const targetSourceReq =
         typeof targetOrder.sourceRequestId === 'string' ? targetOrder.sourceRequestId : '';
-      if (currentStatus === 'order_created') {
+      const rawStatusNormalized =
+        typeof rawReq.status === 'string' ? rawReq.status.trim().toLowerCase() : '';
+      const isLegacyApprovedAlias = rawStatusNormalized === 'approved' || rawStatusNormalized === 'promoted';
+      if (!isLegacyApprovedAlias) {
         if (targetSourceReq !== requestId) {
           throw new AdminApprovalError(
             'failed-precondition',
@@ -582,7 +665,7 @@ export async function approveAndPromoteOrderRequest(params: {
         breakdown: mapped.verifiedPricing ?? null,
         request: {
           ...mapped,
-          status: currentStatus === 'approved' ? 'approved' : 'order_created',
+          status: 'order_created',
           approvedOrderId: targetOrderId,
           approvedOrderNumber: resolvedOrderNumber,
           verifiedTotalSar: resolvedTotal,
@@ -728,9 +811,13 @@ export async function approveAndPromoteOrderRequest(params: {
       idempotencyKey: requestId,
       pricingVersion: STAGE_04L_PRICING_VERSION,
       sourceRequestId: requestId,
+      ...(mapped.requestReference && mapped.requestReference.trim().length >= 3
+        ? { requestReference: mapped.requestReference.trim().slice(0, 32) }
+        : {}),
       paymentMethod: 'pay_on_pickup',
       paymentStatus: 'unpaid',
       approvedBy: admin.uid,
+      ...(admin.email ? { approvedByEmail: admin.email.slice(0, 200) } : {}),
       approvedAt: ts,
       createdAt: ts,
       updatedAt: ts,
@@ -749,13 +836,14 @@ export async function approveAndPromoteOrderRequest(params: {
       verifiedTotalSar: breakdown.totalBillSar,
       verifiedPricing: breakdown,
       approvedBy: admin.uid,
+      ...(admin.email ? { approvedByEmail: admin.email.slice(0, 200) } : {}),
       approvedAt: ts,
       approvedOrderId: deterministicOrderId,
       approvedOrderNumber: officialOrderNumber,
       updatedAt: ts,
     });
 
-    // Step 4: Phase 2 Atomic Writes (uniqueness claim, managed stock deduction, /orders, /orderRequests, /orderRequestAuditLogs)
+    // Step 4: Phase 2 Atomic Writes (uniqueness claim, managed stock deduction, /orders, /orderRequests, /orderRequests/{id}/auditLogs)
     if (typeof tx.setOrderNumberClaim === 'function' && !claimAlreadyOwned) {
       tx.setOrderNumberClaim(officialOrderNumber, {
         orderNumber: officialOrderNumber,
@@ -780,6 +868,7 @@ export async function approveAndPromoteOrderRequest(params: {
       buildAuditLogId(requestId, 'approve_and_promote', nowMs),
       createAuditPayload({
         requestId,
+        requestReference: mapped.requestReference,
         action: 'approve_and_promote',
         admin,
         previousStatus: currentStatus,
@@ -799,6 +888,7 @@ export async function approveAndPromoteOrderRequest(params: {
       buildAuditLogId(requestId, 'order_promotion', nowMs + 1),
       createAuditPayload({
         requestId,
+        requestReference: mapped.requestReference,
         action: 'order_promotion',
         admin,
         previousStatus: currentStatus,
@@ -874,7 +964,15 @@ export async function rejectOrderRequest(params: {
         ? await tx.getOrder(mapped.approvedOrderId)
         : existingOrder;
 
-    if (currentStatus === 'order_created' || currentStatus === 'approved') {
+    if (currentStatus === 'unknown') {
+      throw new AdminApprovalError(
+        'failed-precondition',
+        `Cannot reject order request "${requestId}" with unsupported status "${mapped.rawStatus ?? String(rawReq.status ?? '')}".`,
+        'UNSUPPORTED_REQUEST_STATUS',
+      );
+    }
+
+    if (currentStatus === 'order_created') {
       throw new AdminApprovalError(
         'failed-precondition',
         'Cannot reject an order request after a final order has already been created.',
@@ -899,7 +997,7 @@ export async function rejectOrderRequest(params: {
       );
     }
 
-    if (currentStatus === 'rejected' || currentStatus === 'cancelled') {
+    if (currentStatus === 'rejected') {
       throw new AdminApprovalError(
         'failed-precondition',
         `Order request is already ${currentStatus}.`,
@@ -931,6 +1029,7 @@ export async function rejectOrderRequest(params: {
       buildAuditLogId(requestId, 'reject_request', nowMs),
       createAuditPayload({
         requestId,
+        requestReference: mapped.requestReference,
         action: 'reject_request',
         admin,
         previousStatus: currentStatus,
@@ -961,8 +1060,9 @@ export async function fetchAuthoritativeCatalogForRequest(
     new Set(request.items.map((it) => it.itemId.trim()).filter(Boolean)),
   );
 
-  const [coffeeSnap, menuSnaps, customSnaps] = await Promise.all([
+  const [coffeeSnap, pricingSnap, menuSnaps, customSnaps] = await Promise.all([
     getDoc(doc(db, 'settings', 'coffeeOptions')),
+    getDoc(doc(db, 'settings', 'pricing')).catch(() => null),
     Promise.all(uniqueIds.map((id) => getDoc(doc(db, 'menu', id)))),
     Promise.all(uniqueIds.map((id) => getDoc(doc(db, 'productCustomizations', id)))),
   ]);
@@ -986,11 +1086,14 @@ export async function fetchAuthoritativeCatalogForRequest(
   const coffeeOptions = coffeeSnap.exists()
     ? parseCoffeeOptionsDoc(coffeeSnap.data()) ?? DEFAULT_COFFEE_OPTIONS
     : DEFAULT_COFFEE_OPTIONS;
+  const pricingConfig =
+    pricingSnap && pricingSnap.exists() ? parsePricingConfigDoc(pricingSnap.data()) : null;
 
   return {
     getMenuDoc: (itemId) => menuMap.get(itemId) ?? null,
     getCustomizationDoc: (itemId) => customMap.get(itemId) ?? null,
     coffeeOptions,
+    pricingConfig,
   };
 }
 
@@ -1027,32 +1130,59 @@ export function mapAuditEntrySnapshot(id: string, data: DocumentData): OrderRequ
     createdAtMs = rawCreated;
   }
 
+  const rawPrev = data.previousStatus ?? data.fromStatus;
+  const rawNew = data.newStatus ?? data.toStatus;
+
   return {
     id,
     requestId: String(data.requestId ?? ''),
+    ...(typeof data.requestReference === 'string' && data.requestReference.trim()
+      ? { requestReference: data.requestReference.trim() }
+      : {}),
     action: String(data.action ?? 'verify_request') as AdminOrderRequestAuditAction,
-    adminUid: String(data.adminUid ?? ''),
-    adminEmail: data.adminEmail ? String(data.adminEmail) : undefined,
-    previousStatus: data.previousStatus
-      ? normalizeOrderRequestStatus(data.previousStatus)
-      : undefined,
-    newStatus: data.newStatus ? normalizeOrderRequestStatus(data.newStatus) : undefined,
+    adminUid: String(data.adminUid ?? data.actorUid ?? ''),
+    adminEmail: data.adminEmail
+      ? String(data.adminEmail)
+      : data.actorEmail
+        ? String(data.actorEmail)
+        : undefined,
+    previousStatus: rawPrev ? normalizeOrderRequestStatus(rawPrev) : undefined,
+    newStatus: rawNew ? normalizeOrderRequestStatus(rawNew) : undefined,
     approvedOrderId: data.approvedOrderId ? String(data.approvedOrderId) : undefined,
     approvedOrderNumber: data.approvedOrderNumber ? String(data.approvedOrderNumber) : undefined,
     verifiedTotalSar:
       typeof data.verifiedTotalSar === 'number' ? data.verifiedTotalSar : undefined,
-    reason: data.reason ? String(data.reason) : undefined,
-    details: data.details ? String(data.details) : undefined,
+    reason: data.reason
+      ? String(data.reason)
+      : data.rejectionReason
+        ? String(data.rejectionReason)
+        : undefined,
+    details: data.details
+      ? String(data.details)
+      : data.note
+        ? String(data.note)
+        : undefined,
     createdAtMs,
   };
 }
 
 export function subscribeOrderRequestAuditLogs(
+  requestId: string,
   onData: (entries: OrderRequestAuditEntry[]) => void,
   onError?: (err: Error) => void,
   maxEntries = 100,
 ): () => void {
-  const auditQuery = query(collection(db, 'orderRequestAuditLogs'), firestoreLimit(maxEntries));
+  const cleanRequestId = requestId.trim();
+  if (!cleanRequestId) {
+    onData([]);
+    return () => {};
+  }
+
+  const path = `orderRequests/${cleanRequestId}/auditLogs`;
+  const auditQuery = query(
+    collection(db, 'orderRequests', cleanRequestId, 'auditLogs'),
+    firestoreLimit(maxEntries),
+  );
 
   return onSnapshot(
     auditQuery,
@@ -1064,7 +1194,7 @@ export function subscribeOrderRequestAuditLogs(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.LIST, 'orderRequestAuditLogs');
+        handleFirestoreError(error, OperationType.LIST, path);
       } catch (wrapped) {
         onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }

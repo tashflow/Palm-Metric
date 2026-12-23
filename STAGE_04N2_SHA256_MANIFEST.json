@@ -1,0 +1,140 @@
+{
+  "stage": "04N.2",
+  "generatedAtIso": "2026-11-25T07:58:35.155Z",
+  "firebaseProject": "palm-metric-app",
+  "firestoreDatabase": "(default)",
+  "canonicalBaseline": {
+    "customer": {
+      "filename": "palm-metric-stage04n2-customer.zip",
+      "fileCount": 134,
+      "sizeBytes": 28131159,
+      "mtimeIso": "2026-11-25T07:58:31.943Z",
+      "sha256": "a70474bd2f2509ba656a17dd1745a7d9db17f0a53e36d3a7bcfee389d3854393",
+      "contentDigest": "fe00c1051789727561e384173dc79e855b1928d817308ff8c2248ff6c62d65e0",
+      "hasEnvExample": true,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "admin": {
+      "filename": "palm-metric-stage04n2-admin.zip",
+      "fileCount": 64,
+      "sizeBytes": 1843328,
+      "mtimeIso": "2026-11-25T07:58:32.744Z",
+      "sha256": "69e7af5e5f00e4546ac88e389aca5e7c2c60db4973f859cc0c5d7402df7e9708",
+      "contentDigest": "dda1c85acbefc133329041e32f4c40498cc7fee0f4c0323dc194af00a45ff588",
+      "hasEnvExample": true,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    }
+  },
+  "historicalArchives": {
+    "palm-metric-stage04l-runnable.zip": {
+      "filename": "palm-metric-stage04l-runnable.zip",
+      "fileCount": 96,
+      "sizeBytes": 28448951,
+      "mtimeIso": "2026-11-25T06:46:45.893Z",
+      "sha256": "86649b88ea4db52633a9194d6e6ed7b1c3c6c340e36dde504731c25dc8c2fc55",
+      "contentDigest": "d72f4a93349064d84b35f02a5e9840a467e635cea0bbe722275f8b91c4a808fe",
+      "hasEnvExample": true,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04l1-runnable.zip": {
+      "filename": "palm-metric-stage04l1-runnable.zip",
+      "fileCount": 98,
+      "sizeBytes": 28469037,
+      "mtimeIso": "2026-11-25T06:46:42.837Z",
+      "sha256": "d59101b4aaff311d2b711676a100c09e32bb118b9630125dc6ef7380828c27af",
+      "contentDigest": "6bc5a739a23f26382cb2ecb4e515f83434a90b6b7551e0f53f13b35ccd987ff0",
+      "hasEnvExample": true,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04m2-customer.zip": {
+      "filename": "palm-metric-stage04m2-customer.zip",
+      "fileCount": 108,
+      "sizeBytes": 28104548,
+      "mtimeIso": "2026-11-25T06:46:44.360Z",
+      "sha256": "7fe31a280e09f8bd2d2d2d6d182e6c5cffa57a261f96640f7d3c8b6161b3211c",
+      "contentDigest": "227bc5ac2a270e906c1bf77a2e5b4e36e62d281911466dc8aec1b86d9b87b1dc",
+      "hasEnvExample": false,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04m2-admin.zip": {
+      "filename": "palm-metric-stage04m2-admin.zip",
+      "fileCount": 63,
+      "sizeBytes": 1847487,
+      "mtimeIso": "2026-11-25T06:46:41.208Z",
+      "sha256": "7028713d5c6fcf2fc6187156a068c1e0f1b340a3364c73085c428d469cb1df4e",
+      "contentDigest": "8d0855aa2f8586aa2097708447799b2a52184a38f57a409d611d388782f3983e",
+      "hasEnvExample": false,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04n-customer.zip": {
+      "filename": "palm-metric-stage04n-customer.zip",
+      "fileCount": 124,
+      "sizeBytes": 28123290,
+      "mtimeIso": "2026-11-25T06:52:00.144Z",
+      "sha256": "1786155e08111555d299d2f52e4ea4ebf94a9d323b2d7d306de6bae257f1591b",
+      "contentDigest": "35c916c5fe10175936fb8c28b4caee17f226cf83ab11b1cd3e7162fe7ed3119d",
+      "hasEnvExample": false,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04n-admin.zip": {
+      "filename": "palm-metric-stage04n-admin.zip",
+      "fileCount": 63,
+      "sizeBytes": 1847487,
+      "mtimeIso": "2026-11-25T06:52:00.506Z",
+      "sha256": "8f2acbe38e7798206209c74aca983dc058cf8566e24a430282722e42d785ed9a",
+      "contentDigest": "8d0855aa2f8586aa2097708447799b2a52184a38f57a409d611d388782f3983e",
+      "hasEnvExample": false,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04n1-customer.zip": {
+      "filename": "palm-metric-stage04n1-customer.zip",
+      "fileCount": 125,
+      "sizeBytes": 28124612,
+      "mtimeIso": "2026-11-25T07:10:24.272Z",
+      "sha256": "f758ca6aa43945aadafef6f8517703e07cb6cd349a365f41e2f251932a815f74",
+      "contentDigest": "6589c8de491b2d727d2d47a8bb711c2492c3ff08ba159b8638ba9007d829640d",
+      "hasEnvExample": false,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    },
+    "palm-metric-stage04n1-admin.zip": {
+      "filename": "palm-metric-stage04n1-admin.zip",
+      "fileCount": 63,
+      "sizeBytes": 1847487,
+      "mtimeIso": "2026-11-25T07:10:24.652Z",
+      "sha256": "8f2acbe38e7798206209c74aca983dc058cf8566e24a430282722e42d785ed9a",
+      "contentDigest": "8d0855aa2f8586aa2097708447799b2a52184a38f57a409d611d388782f3983e",
+      "hasEnvExample": false,
+      "hasNodeModules": false,
+      "hasPackageJson": true,
+      "hasSparkRules": true,
+      "hasProdRules": true
+    }
+  }
+}

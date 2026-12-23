@@ -1,0 +1,123 @@
+{
+  "stage": "STAGE 04O.39",
+  "title": "Exact Admin Order Workflow Source Handoff",
+  "sourceWorkspace": "Verda Admin (Standalone Admin App)",
+  "exportedAtIso": "2026-12-21T12:05:23.855Z",
+  "mode": "READ_ONLY_SOURCE_EXPORT",
+  "entrypoint": "src/lib/orderRequests.ts",
+  "expectedSha256": "babd50348ceb4782f884ed18bb1920762e429355f6a8e11c2c09d9b672976ff6",
+  "actualSha256": "babd50348ceb4782f884ed18bb1920762e429355f6a8e11c2c09d9b672976ff6",
+  "expectedHashMatch": true,
+  "externalPackageDependencies": [
+    "firebase/firestore"
+  ],
+  "totalFiles": 6,
+  "totalBytes": 192215,
+  "secretScanPassed": true,
+  "adminWorkspaceModified": false,
+  "crossAppParityClaimed": false,
+  "files": [
+    {
+      "originalRelativePath": "src/lib/orderRequests.ts",
+      "exportRelativePath": "stage04o39_export/src/lib/orderRequests.ts",
+      "plainTextArtifact": "orderRequests.ts.txt",
+      "byteSize": 72620,
+      "lineCount": 2120,
+      "sha256": "babd50348ceb4782f884ed18bb1920762e429355f6a8e11c2c09d9b672976ff6",
+      "relativeImports": [
+        "../types",
+        "./authoritativePricing",
+        "./productCustomizations"
+      ],
+      "packageImports": [
+        "firebase/firestore"
+      ],
+      "requiredByCrossAppTest": true,
+      "role": "Authoritative Stage 04O.34 two-step order request workflow module (entrypoint)",
+      "requiredReason": "Primary exported module under test (Stage 04O.34).",
+      "byteIdenticalVerified": true
+    },
+    {
+      "originalRelativePath": "src/types/index.ts",
+      "exportRelativePath": "stage04o39_export/src/types/index.ts",
+      "plainTextArtifact": "types_index.ts.txt",
+      "byteSize": 13394,
+      "lineCount": 553,
+      "sha256": "813f310a14052865940e8ab97e578275b5ac61622a07aeac9a2dad23bb4e372e",
+      "relativeImports": [],
+      "packageImports": [
+        "firebase/firestore"
+      ],
+      "requiredByCrossAppTest": true,
+      "role": "Shared domain types, enums, constants, and validation limits",
+      "requiredReason": "Imported by orderRequests.ts, authoritativePricing.ts, productCustomizations.ts, catalogRegistry.ts, and modifiers.ts (exports DEFAULT_COFFEE_OPTIONS, VALIDATION_LIMITS, and TypeScript types).",
+      "byteIdenticalVerified": true
+    },
+    {
+      "originalRelativePath": "src/lib/authoritativePricing.ts",
+      "exportRelativePath": "stage04o39_export/src/lib/authoritativePricing.ts",
+      "plainTextArtifact": "authoritativePricing.ts.txt",
+      "byteSize": 65491,
+      "lineCount": 1804,
+      "sha256": "aa1f4475754cd4da2845be291169dc529632fdb2dc7292b6e3149f8e070fdd3e",
+      "relativeImports": [
+        "../types",
+        "./catalogRegistry",
+        "./modifiers"
+      ],
+      "packageImports": [],
+      "requiredByCrossAppTest": true,
+      "role": "Authoritative server-equivalent pricing, verification, and stock deduction/restoration logic",
+      "requiredReason": "Directly imported by orderRequests.ts (verifyAndPriceOrderRequest, AUTHORITATIVE_PRICING_VERSION, stock patch builders).",
+      "byteIdenticalVerified": true
+    },
+    {
+      "originalRelativePath": "src/lib/productCustomizations.ts",
+      "exportRelativePath": "stage04o39_export/src/lib/productCustomizations.ts",
+      "plainTextArtifact": "productCustomizations.ts.txt",
+      "byteSize": 24299,
+      "lineCount": 739,
+      "sha256": "5ec11d656904cf961cc09b92f5355e7c5687a1eec41527f5cf0b5e5e4307946f",
+      "relativeImports": [
+        "../types"
+      ],
+      "packageImports": [],
+      "requiredByCrossAppTest": true,
+      "role": "Firestore product customization sanitizer",
+      "requiredReason": "Directly imported by orderRequests.ts (sanitizeFirestoreCustomization).",
+      "byteIdenticalVerified": true
+    },
+    {
+      "originalRelativePath": "src/lib/catalogRegistry.ts",
+      "exportRelativePath": "stage04o39_export/src/lib/catalogRegistry.ts",
+      "plainTextArtifact": "catalogRegistry.ts.txt",
+      "byteSize": 14235,
+      "lineCount": 507,
+      "sha256": "1fa5ebe1b5f764204f4e4a32110d2dd3f48934c9aea5950c374ecf901afbddc4",
+      "relativeImports": [
+        "../types"
+      ],
+      "packageImports": [],
+      "requiredByCrossAppTest": true,
+      "role": "Canonical SKU registry lookup for Identity A / Customer catalog items",
+      "requiredReason": "Transitively imported by authoritativePricing.ts (getCustomerIdentityASkuEntry).",
+      "byteIdenticalVerified": true
+    },
+    {
+      "originalRelativePath": "src/lib/modifiers.ts",
+      "exportRelativePath": "stage04o39_export/src/lib/modifiers.ts",
+      "plainTextArtifact": "modifiers.ts.txt",
+      "byteSize": 2176,
+      "lineCount": 82,
+      "sha256": "53075116b43c5959d47cf953e39a9af149b0809b137d7d46071dec27b028b2f1",
+      "relativeImports": [
+        "../types"
+      ],
+      "packageImports": [],
+      "requiredByCrossAppTest": true,
+      "role": "Milk extra price and item modifier resolution helpers",
+      "requiredReason": "Transitively imported by authoritativePricing.ts (getMilkExtraPrice, resolveItemModifiers).",
+      "byteIdenticalVerified": true
+    }
+  ]
+}

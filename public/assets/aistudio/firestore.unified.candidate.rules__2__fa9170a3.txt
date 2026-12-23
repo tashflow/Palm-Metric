@@ -1,0 +1,1039 @@
+rules_version = '2';
+service cloud.firestore {
+  // ============================================================================
+  // PALM METRIC — ISOLATED UNIFIED FIRESTORE SECURITY RULES CANDIDATE
+  // PROJECT: palm-metric-app | DATABASE: (default) | SPARK FREE TIER
+  // NOTE: ISOLATED AUTHORING ARTIFACT ONLY. DO NOT DEPLOY TO PRODUCTION.
+  // ============================================================================
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all unconfigured paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ============================================================================
+    // PRIMITIVE GLOBAL HELPERS
+    // ============================================================================
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    function isShortId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,60}$');
+    }
+
+    function hasDataUriPrefix(trimmedLower) {
+      return trimmedLower.size() >= 5 && trimmedLower[0:5] == 'data:';
+    }
+
+    function isSafeUrlString(url) {
+      return url is string
+        && url.size() <= 2048
+        && !url.matches('^data:.*')
+        && !hasDataUriPrefix(url.trim().lower());
+    }
+
+    function isValidFcmTokenId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_.:-]{3,256}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isNonAnonymousUser() {
+      return isSignedIn()
+        && (!('firebase' in request.auth.token)
+            || !('sign_in_provider' in request.auth.token.firebase)
+            || request.auth.token.firebase.sign_in_provider != 'anonymous');
+    }
+
+    function isEmailVerifiedToken() {
+      return isNonAnonymousUser()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedAdminToken() {
+      return isEmailVerifiedToken() && (
+        request.auth.uid in ['jPgFPc8KbsXaPrdkyrbCQSFDMOP2', '39H76y4E55g5yX2uY0lE5bQ3a393'] ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() in [
+            'tashflow26@gmail.com',
+            'palmmetric1@gmail.com',
+            'palmmatric1@gmail.com',
+            'tashfilartwork@gmail.com'
+          ]
+        )
+      );
+    }
+
+    function isDirectoryAdminDoc(d) {
+      return d.get('enabled', false) == true && d.get('isAdmin', false) == true;
+    }
+
+    function isDirectoryAdmin() {
+      return isEmailVerifiedToken()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && isDirectoryAdminDoc(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data);
+    }
+
+    function isAdmin() {
+      let t = request.auth.token;
+      return request.auth != null
+        && t.get('email_verified', false) == true
+        && t.get('firebase', {}).get('sign_in_provider', '') != 'anonymous'
+        && (
+          request.auth.uid in ['jPgFPc8KbsXaPrdkyrbCQSFDMOP2', '39H76y4E55g5yX2uY0lE5bQ3a393']
+          || t.get('email', '').lower() in [
+            'tashflow26@gmail.com',
+            'palmmetric1@gmail.com',
+            'palmmatric1@gmail.com',
+            'tashfilartwork@gmail.com'
+          ]
+          || isDirectoryAdminDoc(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
+        );
+    }
+
+    // ============================================================================
+    // VALIDATION BLUEPRINTS
+    // ============================================================================
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'description', 'inStock', 'imageUrl', 'storagePath', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'nameAr', 'category', 'price', 'description', 'descriptionAr', 'inStock', 'isAvailable', 'available', 'outOfStock', 'stockStatus', 'stockQuantity', 'stockCount', 'imageUrl', 'storagePath', 'allowMilkOption', 'coconutMilkPrice', 'allowTemperature', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('nameAr' in data) || (data.nameAr is string && data.nameAr.size() <= 80))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.price is number && data.price >= 0 && data.price <= 10000
+        && data.description is string && data.description.size() <= 400
+        && (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 400))
+        && data.inStock is bool
+        && (!('isAvailable' in data) || (data.isAvailable is bool && data.isAvailable == data.inStock))
+        && (!('available' in data) || (data.available is bool && data.available == data.inStock))
+        && (!('outOfStock' in data) || (data.outOfStock is bool && data.outOfStock != data.inStock))
+        && (!('stockStatus' in data) || (
+          data.stockStatus is string
+          && data.stockStatus.size() <= 40
+          && data.stockStatus.lower() in ['in_stock', 'instock', 'available', 'out_of_stock', 'outofstock', 'unavailable', 'sold_out', 'soldout', 'disabled']
+          && (!(data.stockStatus.lower() in ['out_of_stock', 'outofstock', 'unavailable', 'sold_out', 'soldout', 'disabled']) || data.inStock == false)
+          && (!(data.stockStatus.lower() in ['in_stock', 'instock', 'available']) || data.inStock == true)
+        ))
+        && (!('stockQuantity' in data) || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000))
+        && (!('stockQuantity' in data) || data.stockQuantity > 0 || data.inStock == false)
+        && (!('stockCount' in data) || (data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 100000))
+        && (!('stockCount' in data) || data.stockCount > 0 || data.inStock == false)
+        && (!('stockQuantity' in data) || !('stockCount' in data) || data.stockQuantity == data.stockCount)
+        && data.imageUrl is string && data.imageUrl.size() <= 2048 && !data.imageUrl.matches('^data:.*') && !data.imageUrl.trim().lower().matches('^data:.*') && !hasDataUriPrefix(data.imageUrl.trim().lower())
+        && data.storagePath is string && data.storagePath.size() <= 512
+        && (!('allowMilkOption' in data) || data.allowMilkOption is bool)
+        && (!('coconutMilkPrice' in data) || (data.coconutMilkPrice is number && data.coconutMilkPrice >= 0 && data.coconutMilkPrice <= 500))
+        && (!('allowTemperature' in data) || data.allowTemperature is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['key', 'nameEn', 'nameAr', 'sortOrder', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'nameEn', 'nameAr', 'sortOrder', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'])
+        && data.key is string && data.key.size() >= 1 && data.key.size() <= 60
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 60
+        && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 60
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.isActive is bool
+        && data.allowMilkOption is bool
+        && data.allowTemperature is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoffeeOptions(data) {
+      return data.keys().hasAll(['milkSelectionEnabled', 'coconutMilkExtraPrice', 'hotColdSelectionEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['milkSelectionEnabled', 'coconutMilkExtraPrice', 'hotColdSelectionEnabled', 'updatedAt'])
+        && data.milkSelectionEnabled is bool
+        && data.coconutMilkExtraPrice is number && data.coconutMilkExtraPrice >= 0 && data.coconutMilkExtraPrice <= 500
+        && data.hotColdSelectionEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPricingSettings(data) {
+      return data.keys().hasAll(['updatedAt'])
+        && data.keys().hasOnly(['taxEnabled', 'taxRatePercent', 'discountEnabled', 'discountType', 'discountValue', 'discountLabel', 'updatedAt'])
+        && (!('taxEnabled' in data) || data.taxEnabled is bool)
+        && (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100))
+        && (!('discountEnabled' in data) || data.discountEnabled is bool)
+        && (!('discountType' in data) || (data.discountType is string && data.discountType in ['percent', 'fixed']))
+        && (!('discountValue' in data) || (data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 10000))
+        && (!('discountLabel' in data) || (data.discountLabel is string && data.discountLabel.size() <= 80))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBillboard(data) {
+      let d = data;
+      return d.keys().hasAll(['title', 'mediaType', 'mediaUrl', 'storagePath', 'isActive', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'mediaType', 'mediaUrl', 'storagePath', 'isActive', 'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && d.mediaType is string && d.mediaType in ['image', 'video']
+        && d.mediaUrl is string && d.mediaUrl.size() >= 1 && d.mediaUrl.size() <= 2048 && !data.mediaUrl.matches('^data:.*') && !hasDataUriPrefix(d.mediaUrl.trim().lower())
+        && d.storagePath is string && d.storagePath.size() <= 512
+        && d.isActive is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCustomizationOption(opt) {
+      return opt is map
+        && opt.size() == 7
+        && isShortId(opt.id)
+        && opt.name is string && opt.name.size() >= 1 && opt.name.size() <= 80
+        && opt.nameAr is string && opt.nameAr.size() >= 1 && opt.nameAr.size() <= 80
+        && opt.additionalPrice is number && opt.additionalPrice >= 0 && opt.additionalPrice <= 500
+        && opt.enabled is bool
+        && opt.isDefault is bool && (!opt.isDefault || opt.enabled)
+        && opt.displayOrder is int && opt.displayOrder >= 1 && opt.displayOrder <= 100;
+    }
+
+    function areValidCustomizationOptions0_4(opts, sz) {
+      return (sz <= 0 || isValidCustomizationOption(opts[0]))
+        && (sz <= 1 || isValidCustomizationOption(opts[1]))
+        && (sz <= 2 || isValidCustomizationOption(opts[2]))
+        && (sz <= 3 || isValidCustomizationOption(opts[3]))
+        && (sz <= 4 || isValidCustomizationOption(opts[4]));
+    }
+
+    function areValidCustomizationOptions5_9(opts, sz) {
+      return (sz <= 5 || isValidCustomizationOption(opts[5]))
+        && (sz <= 6 || isValidCustomizationOption(opts[6]))
+        && (sz <= 7 || isValidCustomizationOption(opts[7]))
+        && (sz <= 8 || isValidCustomizationOption(opts[8]))
+        && (sz <= 9 || isValidCustomizationOption(opts[9]));
+    }
+
+    function areValidCustomizationOptions(opts) {
+      return opts is list
+        && opts.size() >= 1
+        && opts.size() <= 10
+        && areValidCustomizationOptions0_4(opts, opts.size())
+        && (opts.size() <= 5 || areValidCustomizationOptions5_9(opts, opts.size()));
+    }
+
+    function isValidCustomizationGroup(group) {
+      return group is map
+        && group.size() == 10
+        && isShortId(group.id)
+        && group.name is string && group.name.size() >= 1 && group.name.size() <= 80
+        && group.nameAr is string && group.nameAr.size() >= 1 && group.nameAr.size() <= 80
+        && group.type is string && group.type in ['single', 'multiple']
+        && group.required is bool
+        && group.minSelections is int && group.minSelections >= 0 && group.minSelections <= 10
+        && group.maxSelections is int && group.maxSelections >= 1 && group.maxSelections <= 10
+        && group.minSelections <= group.maxSelections
+        && (group.type != 'single' || group.maxSelections == 1)
+        && (!group.required || group.minSelections >= 1)
+        && group.displayOrder is int && group.displayOrder >= 1 && group.displayOrder <= 100
+        && group.enabled is bool
+        && areValidCustomizationOptions(group.options);
+    }
+
+    function areValidCustomizationGroups0_3(groups, sz) {
+      return (sz <= 0 || isValidCustomizationGroup(groups[0]))
+        && (sz <= 1 || isValidCustomizationGroup(groups[1]))
+        && (sz <= 2 || isValidCustomizationGroup(groups[2]))
+        && (sz <= 3 || isValidCustomizationGroup(groups[3]));
+    }
+
+    function areValidCustomizationGroups4_7(groups, sz) {
+      return (sz <= 4 || isValidCustomizationGroup(groups[4]))
+        && (sz <= 5 || isValidCustomizationGroup(groups[5]))
+        && (sz <= 6 || isValidCustomizationGroup(groups[6]))
+        && (sz <= 7 || isValidCustomizationGroup(groups[7]));
+    }
+
+    function areValidCustomizationGroups(groups) {
+      return groups is list
+        && groups.size() >= 0
+        && groups.size() <= 8
+        && (groups.size() == 0 || areValidCustomizationGroups0_3(groups, groups.size()))
+        && (groups.size() <= 4 || areValidCustomizationGroups4_7(groups, groups.size()));
+    }
+
+    function isValidProductCustomization(data, productId) {
+      return data.keys().hasAll(['productId', 'enabled', 'schemaVersion', 'allowSpecialInstructions', 'updatedBy', 'updatedAt', 'groups'])
+        && data.keys().hasOnly(['productId', 'enabled', 'schemaVersion', 'allowSpecialInstructions', 'updatedBy', 'updatedAt', 'groups'])
+        && data.productId is string && data.productId == productId
+        && data.enabled is bool
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.allowSpecialInstructions is bool
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && areValidCustomizationGroups(data.groups);
+    }
+
+    // Selected Customizations (full [0..7] for single-item payloads, bounded endpoint check for multi-item payloads under 1,000 CEL limit)
+    function isValidSelectedCustomization(sel) {
+      return sel is map
+        && sel.keys().hasOnly(['groupId', 'groupName', 'groupNameAr', 'optionId', 'optionName', 'optionNameAr', 'additionalPrice'])
+        && isShortId(sel.groupId)
+        && isShortId(sel.optionId);
+    }
+
+    function areValidSelectedCustomizationsFull(sels) {
+      let sz = sels is list ? sels.size() : -1;
+      return sz >= 0 && sz <= 8
+        && (sz <= 0 || isValidSelectedCustomization(sels[0]))
+        && (sz <= 1 || isValidSelectedCustomization(sels[1]))
+        && (sz <= 2 || isValidSelectedCustomization(sels[2]))
+        && (sz <= 3 || isValidSelectedCustomization(sels[3]))
+        && (sz <= 4 || isValidSelectedCustomization(sels[4]))
+        && (sz <= 5 || isValidSelectedCustomization(sels[5]))
+        && (sz <= 6 || isValidSelectedCustomization(sels[6]))
+        && (sz <= 7 || isValidSelectedCustomization(sels[7]));
+    }
+
+    function areValidSelectedCustomizations(sels) {
+      return sels is list && sels.size() <= 8;
+    }
+
+    function isShortIdStr(v) {
+      return v is string && v.size() >= 1 && v.size() <= 60;
+    }
+
+    function areValidSelectedByGroupValues(vals) {
+      return vals is list && vals.size() <= 10
+        && (vals.size() == 0 || isShortId(vals[0]));
+    }
+
+    function isValidSelectedByGroup(selMap, keys) {
+      return selMap is map
+        && keys is list
+        && keys.size() <= 8
+        && (keys.size() == 0 || (isShortId(keys[0]) && areValidSelectedByGroupValues(selMap[keys[0]])));
+    }
+
+    function isValidInitialAuditTrailEntry(entry, docRequestId) {
+      return entry is map
+        && entry.keys().hasOnly(['id', 'requestId', 'requestReference', 'action', 'actorUid', 'actorRole', 'toStatus', 'note', 'createdAtIso'])
+        && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 128
+        && entry.requestId == docRequestId
+        && entry.action == 'submitted'
+        && entry.actorUid == request.auth.uid
+        && entry.actorRole == 'customer'
+        && entry.toStatus == 'pending_review'
+        && entry.createdAtIso is string;
+    }
+
+    function areValidInitialAuditTrailEntries(trail, docRequestId) {
+      return trail is list
+        && trail.size() <= 1
+        && (trail.size() == 0 || isValidInitialAuditTrailEntry(trail[0], docRequestId));
+    }
+
+    // Order Requests (all items [0..4] validated with strict nested key enforcement; allowedKeys built once to preserve CEL budget)
+    function isValidOrderRequestItem(item, allowedKeys) {
+      let hasItem = 'itemId' in item;
+      let hasProd = 'productId' in item;
+      let sp = item.get('specialInstructions', '');
+      let sc = item.get('selectedCustomizations', []);
+      return item is map
+        && (hasItem || hasProd)
+        && item.keys().hasOnly(allowedKeys)
+        && (hasItem ? (isValidId(item.itemId) && (!hasProd || item.productId == item.itemId)) : isValidId(item.productId))
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 50
+        && sp is string && sp.size() <= 160
+        && sc is list && sc.size() <= 8
+        && (!('selectedByGroup' in item) || isValidSelectedByGroup(item.selectedByGroup, item.selectedByGroup.keys()));
+    }
+
+    function areValidOrderRequestItems(items) {
+      let sz = items is list ? items.size() : -1;
+      let allowedKeys = [
+        'itemId', 'productId', 'name', 'nameAr', 'quantity', 'selectedSizeId',
+        'milkOption', 'temperature', 'selectedCustomizations', 'selectedByGroup',
+        'specialInstructions', 'submittedUnitPrice', 'submittedLineTotal', 'price'
+      ];
+      return sz >= 1 && sz <= 5
+        && isValidOrderRequestItem(items[0], allowedKeys)
+        && (sz <= 1 || isValidOrderRequestItem(items[1], allowedKeys))
+        && (sz <= 2 || isValidOrderRequestItem(items[2], allowedKeys))
+        && (sz <= 3 || isValidOrderRequestItem(items[3], allowedKeys))
+        && (sz <= 4 || isValidOrderRequestItem(items[4], allowedKeys));
+    }
+
+    function isValidOrderRequestCreate(data, docRequestId) {
+      return data.keys().hasOnly([
+          'requestId', 'requestReference', 'customerUid', 'customerName', 'customerContact',
+          'orderType', 'pickupType', 'pickupWindow', 'currency', 'lang', 'orderNote', 'notes', 'notesTruncated', 'items',
+          'status', 'reviewStatus', 'requestSource', 'sourceApp', 'clientEstimatedTotal', 'auditTrail',
+          'idempotencyKey', 'payloadHash', 'createdAt', 'updatedAt'
+        ])
+        && data.requestId == docRequestId
+        && data.requestReference is string && data.requestReference.size() <= 32
+        && data.customerUid == request.auth.uid
+        && data.customerName is string && data.customerName.size() <= 80
+        && data.customerContact is string && data.customerContact.size() <= 80
+        && data.orderType == 'pickup'
+        && data.currency == 'SAR'
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 220))
+        && (!('orderNote' in data) || (data.orderNote is string && data.orderNote.size() <= 220))
+        && data.requestSource is string && data.requestSource in ['customer-app-spark', 'palm-metric-customer-preview']
+        && (!('reviewStatus' in data) || data.reviewStatus == 'unreviewed')
+        && (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 128))
+        && (!('payloadHash' in data) || (data.payloadHash is string && data.payloadHash.size() >= 8 && data.payloadHash.size() <= 128))
+        && (!('auditTrail' in data) || areValidInitialAuditTrailEntries(data.auditTrail, docRequestId))
+        && areValidOrderRequestItems(data.items)
+        && data.status == 'pending_review'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isAllowedRequestStatusTransition(prevStatus, nextStatus) {
+      return (prevStatus == 'pending_review' && nextStatus in ['reviewing', 'verified', 'rejected', 'order_created'])
+        || (prevStatus in ['reviewing', 'under_review', 'in_review'] && nextStatus in ['verified', 'rejected', 'order_created'])
+        || (prevStatus == 'verified' && nextStatus in ['rejected', 'order_created']);
+    }
+
+    function isValidVerifiedPricing(vp) {
+      return vp is map
+        && vp.keys().hasOnly([
+          'currency', 'orderType', 'pricingVersion',
+          'subtotalHalalas', 'discountHalalas', 'taxHalalas', 'totalHalalas',
+          'subtotalSar', 'discountSar', 'taxSar', 'totalSar', 'totalBillSar',
+          'appliedDiscountLabel', 'appliedTaxRatePercent', 'clientSubmittedTotalSar',
+          'clientPriceMismatch', 'verifiedAtIso'
+        ])
+        && vp.currency == 'SAR'
+        && vp.subtotalHalalas is int
+        && vp.totalHalalas is int
+        && vp.totalSar is number
+        && (!('totalBillSar' in vp) || vp.totalBillSar == vp.totalSar)
+        && vp.clientPriceMismatch is bool;
+    }
+
+    function isValidVerifiedOrderItem(item, allowedKeys) {
+      return item.keys().hasOnly(allowedKeys)
+        && item.itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && item.inStockVerified is bool
+        && item.price >= 0
+        && item.quantity is int && string(item.quantity).matches('^([1-9]|[1-4][0-9]|50)$')
+        && !item.get('imageUrl', '').matches('(?is)^\\s*data:.*|^.{1000}.{1000}.{49}.*');
+    }
+
+    function areValidVerifiedOrderItems(items) {
+      let sz = items is list ? items.size() : -1;
+      let allowedKeys = [
+        'itemId', 'name', 'nameAr', 'price', 'basePrice', 'customizationTotal', 'lineTotal',
+        'quantity', 'inStockVerified', 'selectedSizeId', 'milkOption', 'milkExtraPrice',
+        'temperature', 'selectedCustomizations', 'specialInstructions', 'note', 'imageUrl',
+        'submittedUnitPrice', 'priceAdjustedFromSubmitted'
+      ];
+      return sz >= 1 && sz <= 5
+        && isValidVerifiedOrderItem(items[0], allowedKeys)
+        && (sz <= 1 || isValidVerifiedOrderItem(items[1], allowedKeys))
+        && (sz <= 2 || isValidVerifiedOrderItem(items[2], allowedKeys))
+        && (sz <= 3 || isValidVerifiedOrderItem(items[3], allowedKeys))
+        && (sz <= 4 || isValidVerifiedOrderItem(items[4], allowedKeys));
+    }
+
+    function isValidAuditTrailEntry(entry, docRequestId) {
+      return entry is map
+        && entry.size() <= 21
+        && entry.id.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && entry.requestId == docRequestId
+        && entry.action is string
+        && entry.actorUid == request.auth.uid
+        && entry.actorRole == 'admin'
+        && entry.toStatus is string
+        && entry.createdAtIso is string;
+    }
+
+    function areValidAuditTrailUpdate(data, prev, docRequestId) {
+      let trail = data.auditTrail;
+      let prevLen = ('auditTrail' in prev && prev.auditTrail is list) ? prev.auditTrail.size() : 0;
+      let sz = trail.size();
+      let added = sz - prevLen;
+      return trail is list && sz <= 25 && added >= 0 && added <= 3
+        && (prevLen == 0 || trail[0:prevLen] == prev.auditTrail)
+        && (added == 0 || (
+          isValidAuditTrailEntry(trail[sz - 1], docRequestId)
+          && (added < 2 || isValidAuditTrailEntry(trail[prevLen], docRequestId))
+          && (added < 3 || isValidAuditTrailEntry(trail[prevLen + 1], docRequestId))
+        ));
+    }
+
+    function isPromotedOrderDocValid(ordData, requestId, orderNumber, totalSar) {
+      return ordData.sourceRequestId == requestId
+        && ordData.orderNumber == orderNumber
+        && ordData.totalBill == totalSar;
+    }
+
+    function isValidOrderRequestAdminUpdate(requestId, data, prev) {
+      return data.diff(prev).affectedKeys().hasOnly([
+          'status', 'reviewStatus',
+          'reviewedBy', 'reviewedByEmail', 'reviewedAt',
+          'verifiedTotalSar', 'verifiedPricing', 'verifiedItems', 'verifiedBy', 'verifiedByEmail', 'verifiedAt',
+          'approvedOrderId', 'approvedOrderNumber', 'approvedBy', 'approvedByEmail', 'approvedAt',
+          'rejectedBy', 'rejectedByEmail', 'rejectedAt', 'rejectionReason',
+          'auditTrail', 'updatedAt'
+        ])
+        && isAllowedRequestStatusTransition(prev.status, data.status)
+        && data.updatedAt == request.time
+        && (!('reviewedBy' in data) || ('reviewedBy' in prev && data.reviewedBy == prev.reviewedBy && data.reviewedAt == prev.reviewedAt) || (data.reviewedBy == request.auth.uid && data.reviewedAt == request.time))
+        && (!('verifiedBy' in data) || ('verifiedBy' in prev && data.verifiedBy == prev.verifiedBy && data.verifiedAt == prev.verifiedAt) || (data.verifiedBy == request.auth.uid && data.verifiedAt == request.time))
+        && ((!('auditTrail' in data) && !('auditTrail' in prev)) || ('auditTrail' in prev && 'auditTrail' in data && data.auditTrail == prev.auditTrail) || areValidAuditTrailUpdate(data, prev, requestId))
+        && (!('verifiedItems' in data) || ('verifiedItems' in prev && data.verifiedItems == prev.verifiedItems) || areValidVerifiedOrderItems(data.verifiedItems))
+        && (!('verifiedPricing' in data) || (('verifiedPricing' in prev && data.verifiedPricing == prev.verifiedPricing) || isValidVerifiedPricing(data.verifiedPricing)))
+        && (
+          (
+            data.status == 'reviewing' && data.reviewStatus == 'in_review'
+            && data.reviewedBy == request.auth.uid && data.reviewedAt == request.time
+            && !('approvedOrderId' in data) && !('rejectedBy' in data)
+          ) || (
+            data.status == 'verified' && data.reviewStatus == 'verified'
+            && 'verifiedItems' in data
+            && data.verifiedTotalSar == data.verifiedPricing.totalSar
+            && data.verifiedBy == request.auth.uid && data.verifiedAt == request.time
+            && !('approvedOrderId' in data) && !('rejectedBy' in data)
+          ) || (
+            data.status == 'rejected' && data.reviewStatus == 'rejected'
+            && data.rejectionReason is string && data.rejectionReason.size() >= 3 && data.rejectionReason.size() <= 300
+            && data.rejectedBy == request.auth.uid && data.rejectedAt == request.time
+            && !('approvedOrderId' in data)
+          ) || (
+            data.status == 'order_created' && data.reviewStatus == 'approved'
+            && data.approvedOrderId == 'ord_' + requestId
+            && data.approvedOrderNumber is string
+            && data.approvedBy == request.auth.uid && data.approvedAt == request.time
+            && 'verifiedItems' in data
+            && data.verifiedTotalSar == data.verifiedPricing.totalSar
+            && 'verifiedBy' in data && 'verifiedAt' in data
+            && !('rejectedBy' in data)
+            && isPromotedOrderDocValid(
+              getAfter(/databases/$(database)/documents/orders/$(data.approvedOrderId)).data,
+              requestId,
+              data.approvedOrderNumber,
+              data.verifiedPricing.totalSar
+            )
+          )
+        );
+    }
+
+    // Official Orders (all items [0..4] key-allowlisted and bound to post-promotion verifiedItems under 1,000 CEL limit)
+    function isValidOrderLineItem(item, vi, allowedKeys) {
+      let img = item.get('imageUrl', '');
+      return item.keys().hasOnly(allowedKeys)
+        && item.itemId == vi.itemId
+        && item.price == vi.price && item.price >= 0
+        && item.quantity == vi.quantity && item.quantity is int && string(item.quantity).matches('^([1-9]|[1-4][0-9]|50)$')
+        && !img.matches('(?is)^\\s*data:.*|^.{1000}.{1000}.{49}.*')
+        && item.get('basePrice', -1) == vi.get('basePrice', -1)
+        && item.get('customizationTotal', -1) == vi.get('customizationTotal', -1)
+        && item.get('selectedCustomizations', []) == vi.get('selectedCustomizations', [])
+        && item.get('specialInstructions', '') == vi.get('specialInstructions', '')
+        && img == vi.get('imageUrl', '');
+    }
+
+    function areValidOrderLineItems(items, verItems) {
+      let sz = items is list ? items.size() : -1;
+      let allowedKeys = ['itemId', 'name', 'nameAr', 'price', 'basePrice', 'customizationTotal', 'quantity', 'selectedSizeId', 'milkOption', 'milkExtraPrice', 'temperature', 'selectedCustomizations', 'specialInstructions', 'note', 'imageUrl'];
+      return sz >= 1 && sz <= 5 && verItems is list && verItems.size() == sz
+        && isValidOrderLineItem(items[0], verItems[0], allowedKeys)
+        && (sz <= 1 || isValidOrderLineItem(items[1], verItems[1], allowedKeys))
+        && (sz <= 2 || isValidOrderLineItem(items[2], verItems[2], allowedKeys))
+        && (sz <= 3 || isValidOrderLineItem(items[3], verItems[3], allowedKeys))
+        && (sz <= 4 || isValidOrderLineItem(items[4], verItems[4], allowedKeys));
+    }
+
+    function isPrePromotionRequestValid(reqData, customerUid) {
+      return reqData.status in ['pending_review', 'reviewing', 'under_review', 'in_review', 'verified']
+        && reqData.customerUid == customerUid;
+    }
+
+    function isPostPromotionRequestValid(reqAfterData, orderId, data) {
+      return reqAfterData.status == 'order_created'
+        && reqAfterData.approvedOrderId == orderId
+        && data.orderNumber == reqAfterData.approvedOrderNumber
+        && data.totalBill == reqAfterData.verifiedPricing.totalSar
+        && areValidOrderLineItems(data.items, reqAfterData.verifiedItems);
+    }
+
+    function isPostPromotionOrderNumValid(numAfterData, orderId, sourceReqId) {
+      return numAfterData.orderId == orderId && numAfterData.requestId == sourceReqId;
+    }
+
+    function isValidPromotedOrderCreate(orderId, data) {
+      return data.keys().hasOnly([
+          'orderNumber', 'customerUid', 'customerName', 'customerContact', 'items',
+          'subtotal', 'discountTotal', 'taxTotal', 'totalBill', 'currency', 'orderType',
+          'paymentMethod', 'paymentStatus', 'status', 'notes', 'notesTruncated',
+          'sourceApp', 'lang', 'idempotencyKey', 'pricingVersion', 'sourceRequestId',
+          'requestId', 'requestReference', 'approvedBy', 'approvedByEmail', 'approvedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.orderNumber is string
+        && data.customerUid is string
+        && data.totalBill >= 0
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 220))
+        && (!('idempotencyKey' in data) || data.idempotencyKey == data.sourceRequestId)
+        && data.status == 'Pending'
+        && orderId == 'ord_' + data.sourceRequestId
+        && data.approvedBy == request.auth.uid
+        && data.approvedAt == request.time
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && isPrePromotionRequestValid(get(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data, data.customerUid)
+        && isPostPromotionRequestValid(getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data, orderId, data)
+        && isPostPromotionOrderNumValid(getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data, orderId, data.sourceRequestId);
+    }
+
+    function isValidClaimedOrderDoc(ordData, requestId, orderNumber) {
+      return ordData.sourceRequestId == requestId
+        && ordData.orderNumber == orderNumber;
+    }
+
+    function isValidOrderNumberClaim(data, orderNum) {
+      return data.keys().hasAll(['orderNumber', 'orderId', 'requestId', 'customerUid', 'createdAt'])
+        && data.keys().hasOnly(['orderNumber', 'orderId', 'requestId', 'customerUid', 'createdAt'])
+        && data.orderNumber == orderNum && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 32
+        && isValidId(data.orderId)
+        && isValidId(data.requestId)
+        && data.customerUid is string
+        && data.createdAt == request.time
+        && isValidClaimedOrderDoc(
+          getAfter(/databases/$(database)/documents/orders/$(data.orderId)).data,
+          data.requestId,
+          orderNum
+        );
+    }
+
+    function isAllowedOrderStatusTransition(prevStatus, nextStatus) {
+      return prevStatus in ['Pending', 'Preparing', 'Ready']
+        && nextStatus in ['Pending', 'Preparing', 'Ready', 'Completed', 'Cancelled']
+        && nextStatus != prevStatus;
+    }
+
+    function isValidOrderCancellationFields(d) {
+      return d.cancelledBy is string && d.cancelledBy == request.auth.uid && d.cancelledBy.size() <= 128
+        && (!('cancelledByEmail' in d) || (d.cancelledByEmail is string && d.cancelledByEmail.size() <= 160))
+        && d.cancelledAt == request.time
+        && (!('cancellationReason' in d) || (d.cancellationReason is string && d.cancellationReason.size() <= 300))
+        && d.stockRestored is bool
+        && d.reconciliationStatus in ['reconciliation_completed', 'inventory_reconciliation_pending']
+        && (
+          (d.stockRestored == true && d.reconciliationStatus == 'reconciliation_completed')
+          || (d.stockRestored == false && d.reconciliationStatus == 'inventory_reconciliation_pending')
+        );
+    }
+
+    function isValidOrderUpdate(data) {
+      let e = existing();
+      let d = data;
+      return d.orderNumber == e.orderNumber
+        && d.customerUid == e.customerUid
+        && d.customerName == e.customerName
+        && d.customerContact == e.customerContact
+        && d.items == e.items
+        && d.totalBill == e.totalBill
+        && d.createdAt == e.createdAt
+        && e.status is string
+        && d.status is string
+        && isAllowedOrderStatusTransition(existing().status, data.status)
+        && d.updatedAt == request.time
+        && (d.status != 'Cancelled' || isValidOrderCancellationFields(d));
+    }
+
+    function isValidOrderAuditLog(data, orderId, logId) {
+      return data.keys().hasAll(['id', 'orderId', 'action', 'actorUid', 'actorRole', 'toStatus', 'createdAtIso', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'orderId', 'orderNumber', 'sourceRequestId', 'action',
+          'actorUid', 'actorEmail', 'actorRole', 'fromStatus', 'toStatus',
+          'stockRestored', 'reconciliationStatus', 'note', 'reason', 'createdAtIso', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id == logId
+        && data.orderId is string && data.orderId == orderId
+        && (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 32))
+        && (!('sourceRequestId' in data) || isValidId(data.sourceRequestId))
+        && data.action in ['order_cancelled', 'status_updated', 'inventory_reconciled']
+        && data.actorUid is string && data.actorUid == request.auth.uid && data.actorUid.size() <= 128
+        && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 160))
+        && data.actorRole == 'admin'
+        && (!('fromStatus' in data) || data.fromStatus in ['Pending', 'Preparing', 'Ready', 'Completed', 'Cancelled'])
+        && data.toStatus in ['Pending', 'Preparing', 'Ready', 'Completed', 'Cancelled']
+        && (!('stockRestored' in data) || data.stockRestored is bool)
+        && (!('reconciliationStatus' in data) || data.reconciliationStatus in ['reconciliation_completed', 'inventory_reconciliation_pending'])
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 300))
+        && data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 64
+        && data.createdAt == request.time;
+    }
+
+    function isValidReconciliationItem(entry, allowedKeys, resStates) {
+      return entry.keys().hasOnly(allowedKeys)
+        && entry.itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && entry.requestedQuantity is int && entry.requestedQuantity >= 1 && entry.requestedQuantity <= 250
+        && entry.restored is bool
+        && entry.resolutionState in resStates
+        && (!('previousStock' in entry) || (entry.previousStock is int && entry.previousStock >= 0 && entry.previousStock <= 100000))
+        && (!('restoredStock' in entry) || (entry.restoredStock is int && entry.restoredStock >= 0 && entry.restoredStock <= 100000));
+    }
+
+    function areValidReconciliationItems(items) {
+      let sz = items is list ? items.size() : -1;
+      let allowedKeys = ['itemId', 'requestedQuantity', 'restored', 'resolutionState', 'previousStock', 'restoredStock'];
+      let resStates = ['restored', 'unmanaged_catalog_item', 'missing_menu_doc', 'invalid_stock_state'];
+      return sz >= 1 && sz <= 5
+        && isValidReconciliationItem(items[0], allowedKeys, resStates)
+        && (sz <= 1 || isValidReconciliationItem(items[1], allowedKeys, resStates))
+        && (sz <= 2 || isValidReconciliationItem(items[2], allowedKeys, resStates))
+        && (sz <= 3 || isValidReconciliationItem(items[3], allowedKeys, resStates))
+        && (sz <= 4 || isValidReconciliationItem(items[4], allowedKeys, resStates));
+    }
+
+    function isValidInventoryReconciliation(data, orderId) {
+      return data.keys().hasAll(['orderId', 'orderNumber', 'status', 'items', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'orderId', 'orderNumber', 'sourceRequestId', 'status', 'items', 'unresolvedItemIds',
+          'createdBy', 'createdByEmail', 'createdAt', 'updatedBy', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.orderId is string && data.orderId == orderId
+        && data.orderNumber is string && data.orderNumber.matches('^[a-zA-Z0-9_-]{3,32}$')
+        && (!('sourceRequestId' in data) || isValidId(data.sourceRequestId))
+        && data.status in ['reconciliation_completed', 'inventory_reconciliation_pending']
+        && areValidReconciliationItems(data.items)
+        && (!('unresolvedItemIds' in data) || (data.unresolvedItemIds is list && data.unresolvedItemIds.size() <= 5))
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128
+        && (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 160))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderRequestAuditLog(data) {
+      return data.keys().hasAll(['requestId', 'action', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'requestId', 'requestReference', 'action', 'actorUid', 'actorEmail', 'actorRole',
+          'adminUid', 'adminEmail', 'fromStatus', 'toStatus', 'previousStatus', 'newStatus',
+          'note', 'details', 'rejectionReason', 'reason', 'approvedOrderId', 'approvedOrderNumber',
+          'verifiedTotalSar', 'createdAtIso', 'createdAt'
+        ])
+        && data.requestId is string && data.requestId.size() >= 1 && data.requestId.size() <= 128
+        && data.action in [
+          'start_review', 'verify', 'verify_request', 'price_verified', 'price_verification',
+          'approve', 'approve_and_promote', 'order_promoted', 'order_promotion',
+          'reject', 'reject_request', 'duplicate_approval_blocked', 'verification_blocked', 'submitted'
+        ]
+        && (
+          ('adminUid' in data && data.adminUid is string && data.adminUid == request.auth.uid) ||
+          ('actorUid' in data && data.actorUid is string && data.actorUid == request.auth.uid)
+        )
+        && (!('actorRole' in data) || data.actorRole == 'admin')
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        && (!('details' in data) || (data.details is string && data.details.size() <= 300))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 300))
+        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 64))
+        && data.createdAt == request.time;
+    }
+
+    function isValidFcmToken(data, tokenId) {
+      return data.keys().hasAll(['uid', 'token', 'updatedAt', 'userAgent'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.token is string
+        && data.token.size() >= 10
+        && data.token.size() <= 4096
+        && data.token.matches('^[a-zA-Z0-9_:\\.\\-]+$')
+        && (
+          (data.token.size() >= 16 && tokenId == data.uid + '_' + data.token[0:16]) ||
+          (data.token.size() < 16 && tokenId == data.uid + '_' + data.token)
+        )
+        && (
+          (data.updatedAt is timestamp && data.updatedAt == request.time) ||
+          (
+            data.updatedAt is string
+            && data.updatedAt.size() >= 20
+            && data.updatedAt.size() <= 64
+            && data.updatedAt.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$')
+          )
+        )
+        && data.userAgent is string
+        && data.userAgent.size() <= 1024;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'enabled', 'isAdmin', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'enabled', 'isAdmin', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.enabled is bool
+        && data.isAdmin is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['mimeType', 'totalBytes', 'chunkCount', 'isPublic', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['mimeType', 'totalBytes', 'chunkCount', 'isPublic', 'inlineData', 'createdBy', 'createdAt'])
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
+        && data.totalBytes is int && data.totalBytes > 0 && data.totalBytes <= 16777216
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 40
+        && data.isPublic is bool
+        && (!('inlineData' in data) || (data.inlineData is string && data.inlineData.size() <= 800000))
+        && data.createdBy is string && data.createdBy == request.auth.uid && data.createdBy.size() <= 128
+        && data.createdAt == request.time;
+    }
+
+    function isValidMediaChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'createdAt'])
+        && data.keys().hasOnly(['index', 'data', 'createdAt'])
+        && data.index is int && data.index >= 0 && data.index < 40
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 800000
+        && data.createdAt == request.time;
+    }
+
+    // ============================================================================
+    // COLLECTION RULES MATCH BLOCKS (16 PATHS)
+    // ============================================================================
+
+    // 1. /menu/{itemId}
+    match /menu/{itemId} {
+      allow get: if isValidId(itemId) && (isAdmin() || (resource != null && 'inStock' in existing() && existing().inStock == true));
+      allow list: if resource.data.inStock == true || isAdmin();
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidMenuItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidMenuItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'nameAr', 'category', 'price', 'description', 'descriptionAr',
+          'inStock', 'isAvailable', 'available', 'outOfStock', 'stockStatus', 'stockQuantity', 'stockCount',
+          'imageUrl', 'storagePath', 'allowMilkOption', 'coconutMilkPrice', 'allowTemperature', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // 2. /categories/{categoryId}
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (isAdmin() || ('isActive' in existing() && existing().isActive == true));
+      allow list: if isAdmin() || ('isActive' in resource.data && resource.data.isActive == true);
+      allow create: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // 3. /settings/{settingId}
+    match /settings/{settingId} {
+      allow get: if settingId == 'coffeeOptions' || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'coffeeOptions' && isValidCoffeeOptions(incoming())) ||
+          (settingId == 'pricing' && isValidPricingSettings(incoming()))
+        );
+      allow delete: if false;
+    }
+
+    // 4. /billboards/{billboardId}
+    match /billboards/{billboardId} {
+      allow get: if isValidId(billboardId) && (isAdmin() || ('isActive' in existing() && existing().isActive == true));
+      allow list: if isAdmin() || ('isActive' in resource.data && resource.data.isActive == true);
+      allow create: if isValidId(billboardId)
+        && isAdmin()
+        && isValidBillboard(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(billboardId)
+        && isAdmin()
+        && isValidBillboard(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mediaType', 'mediaUrl', 'storagePath', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(billboardId) && isAdmin();
+    }
+
+    // 5. /productCustomizations/{productId}
+    match /productCustomizations/{productId} {
+      allow get: if isValidId(productId) && (isAdmin() || resource == null || ('enabled' in existing() && existing().enabled == true));
+      allow list: if isAdmin() || ('enabled' in resource.data && resource.data.enabled == true);
+      allow create, update: if isValidId(productId) && isAdmin() && isValidProductCustomization(incoming(), productId);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // 6. /orderRequests/{requestId}
+    match /orderRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        isAdmin() || ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)
+      );
+      allow create: if isValidId(requestId) && isSignedIn() && isValidOrderRequestCreate(incoming(), requestId);
+      allow update: if isValidId(requestId) && isAdmin() && isValidOrderRequestAdminUpdate(requestId, incoming(), existing());
+      allow delete: if false;
+
+      // 7. /orderRequests/{requestId}/auditLogs/{logId}
+      match /auditLogs/{logId} {
+        allow get, list: if isValidId(requestId) && isAdmin();
+        allow create: if isValidId(requestId) && isValidId(logId) && isAdmin() && incoming().requestId == requestId && isValidOrderRequestAuditLog(incoming());
+        allow update, delete: if false;
+      }
+    }
+
+    // 8. /orderRequestAuditLogs/{auditId}
+    match /orderRequestAuditLogs/{auditId} {
+      allow get: if isValidId(auditId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(auditId) && isAdmin() && isValidOrderRequestAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // 9. /orders/{orderId}
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        isAdmin() || ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)
+      );
+      allow create: if isValidId(orderId) && isAdmin() && isValidPromotedOrderCreate(orderId, incoming());
+      allow update: if isValidId(orderId) && isAdmin() && isValidOrderUpdate(incoming()) && (
+        (
+          incoming().status != 'Cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        ) || (
+          incoming().status == 'Cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'cancelledBy', 'cancelledByEmail', 'cancelledAt',
+            'cancellationReason', 'stockRestored', 'reconciliationStatus', 'updatedAt'
+          ])
+          && existsAfter(/databases/$(database)/documents/inventoryReconciliations/$(orderId))
+          && getAfter(/databases/$(database)/documents/inventoryReconciliations/$(orderId)).data.orderId == orderId
+          && getAfter(/databases/$(database)/documents/inventoryReconciliations/$(orderId)).data.status == incoming().reconciliationStatus
+        )
+      );
+      allow delete: if false;
+
+      // 9b. /orders/{orderId}/auditLogs/{logId}
+      match /auditLogs/{logId} {
+        allow get, list: if isValidId(orderId) && isAdmin();
+        allow create: if isValidId(orderId) && isValidId(logId) && isAdmin() && isValidOrderAuditLog(incoming(), orderId, logId);
+        allow update, delete: if false;
+      }
+    }
+
+    // 10. /orderNumbers/{orderNumber}
+    match /orderNumbers/{orderNumber} {
+      allow get: if isValidId(orderNumber) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(orderNumber) && isAdmin() && isValidOrderNumberClaim(incoming(), orderNumber);
+      allow update, delete: if false;
+    }
+
+    // 11. /admins/{adminUid}
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 12. /mediaAssets/{assetId}
+    match /mediaAssets/{assetId} {
+      allow get: if isValidId(assetId) && (isAdmin() || ('isPublic' in existing() && existing().isPublic == true));
+      allow list: if isAdmin() || ('isPublic' in resource.data && resource.data.isPublic == true);
+      allow create: if isValidId(assetId) && isAdmin() && isValidMediaAsset(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(assetId) && isAdmin();
+
+      // 13. /mediaAssets/{assetId}/chunks/{chunkId}
+      match /chunks/{chunkId} {
+        allow get: if isValidId(assetId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/mediaAssets/$(assetId))
+          && (
+            isAdmin() || (
+              'isPublic' in get(/databases/$(database)/documents/mediaAssets/$(assetId)).data
+              && get(/databases/$(database)/documents/mediaAssets/$(assetId)).data.isPublic == true
+            )
+          );
+        allow list: if false;
+        allow create: if isValidId(assetId)
+          && isValidId(chunkId)
+          && isAdmin()
+          && exists(/databases/$(database)/documents/mediaAssets/$(assetId))
+          && isValidMediaChunk(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(assetId) && isValidId(chunkId) && isAdmin();
+      }
+    }
+
+    // 14. /reports/{reportId} — Closed to client creation/updates (zero verified writers in Customer or Admin)
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // 15. /fcmTokens/{tokenId}
+    match /fcmTokens/{tokenId} {
+      allow get: if isValidFcmTokenId(tokenId) && isSignedIn() && (isAdmin() || (resource != null && 'uid' in existing() && existing().uid == request.auth.uid));
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidFcmTokenId(tokenId)
+        && isSignedIn()
+        && isValidFcmToken(incoming(), tokenId)
+        && incoming().keys().hasOnly(['uid', 'token', 'updatedAt', 'userAgent']);
+      allow update: if isValidFcmTokenId(tokenId)
+        && isSignedIn()
+        && isValidFcmToken(incoming(), tokenId)
+        && (resource != null && 'uid' in existing() && existing().uid == request.auth.uid)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'token', 'updatedAt', 'userAgent']);
+      allow delete: if isValidFcmTokenId(tokenId) && isSignedIn() && (isAdmin() || (resource != null && 'uid' in existing() && existing().uid == request.auth.uid));
+    }
+
+    // 16. /idempotencyKeys/{keyId}
+    match /idempotencyKeys/{keyId} {
+      allow read, write: if false;
+    }
+
+    // 17. /inventoryReconciliations/{orderId}
+    match /inventoryReconciliations/{orderId} {
+      allow get, list: if isValidId(orderId) && isAdmin();
+      allow create: if isValidId(orderId)
+        && isAdmin()
+        && !exists(/databases/$(database)/documents/inventoryReconciliations/$(orderId))
+        && isValidInventoryReconciliation(incoming(), orderId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'Cancelled';
+      allow update: if isValidId(orderId)
+        && isAdmin()
+        && existing().status == 'inventory_reconciliation_pending'
+        && isValidInventoryReconciliation(incoming(), orderId)
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().orderId == existing().orderId
+        && incoming().orderNumber == existing().orderNumber;
+      allow delete: if false;
+    }
+  }
+}

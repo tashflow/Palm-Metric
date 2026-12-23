@@ -105,8 +105,12 @@ export const COPY: Record<
     cartReviewOptionDisabled: string;
     cartReviewItemUnavailable: string;
     cartReviewConfigDisabled: string;
+    cartReviewConfigUnavailable: string;
+    cartReviewConfigUnavailableSubmitBlocked: string;
+    cartReviewRetryBtn: string;
     cartReviewRefreshBtn: string;
     cartReviewSubmitBlocked: string;
+    quickAddConfigUnavailable: string;
     payAtBranchBadge: string;
     trackPermissionDenied: string;
     errSessionRequired: string;
@@ -305,6 +309,29 @@ export const COPY: Record<
     adminNoRequestsTitle: string;
     adminNoRequestsDesc: string;
     adminOrderCreatedBanner: string;
+    cartReviewInsufficientStock: string;
+    cartReviewMaxQty: string;
+    cartReviewMaxCustomizations: string;
+    cartReviewSpecialInstructionsDisabled: string;
+    cartReviewSpecialInstructionsTooLong: string;
+    cartReviewMaxItemsExceeded: string;
+    cartClearLineNoteBtn: string;
+    stockRemainingBadge: string;
+    stockLimitToast: string;
+    maxCartLinesToast: string;
+    errOrderNoteTooLong: string;
+    trackLookupNotFound: string;
+    trackLookupUnauthorized: string;
+    trackLookupSignInRequired: string;
+    trackLookupSearching: string;
+    errGoogleCredentialAlreadyInUse: string;
+    errGoogleNetworkFailed: string;
+    reorderEmptyError: string;
+    reorderUnavailableError: string;
+    reorderMaxItemsError: string;
+    reorderMaxQtyError: string;
+    reorderMaxCustomizationsError: string;
+    reorderNoteTooLongError: string;
   }
 > = {
   ar: {
@@ -410,8 +437,12 @@ export const COPY: Record<
     cartReviewOptionDisabled: 'أحد الخيارات المحددة لم يعد متاحاً لدى المتجر.',
     cartReviewItemUnavailable: 'هذا الصنف غير متوفر حالياً في القائمة.',
     cartReviewConfigDisabled: 'تم إيقاف خيارات التخصيص المخصصة لهذا الصنف.',
+    cartReviewConfigUnavailable: 'تعذر التحقق من إعدادات التخصيص الحالية لهذا الصنف. يرجى إعادة المحاولة قبل إرسال الطلب.',
+    cartReviewConfigUnavailableSubmitBlocked: 'تعذر التحقق من إعدادات التخصيص لبعض الأصناف في السلة — لم يتم مسح السلة. يرجى إعادة المحاولة قبل تأكيد الطلب.',
+    cartReviewRetryBtn: 'إعادة التحقق',
     cartReviewRefreshBtn: 'تحديث للسعر الحالي',
     cartReviewSubmitBlocked: 'يرجى مراجعة أو إزالة الأصناف المتغيرة في السلة قبل تأكيد الطلب.',
+    quickAddConfigUnavailable: 'تعذر التحقق من خيارات التخصيص لهذا الصنف حالياً — يرجى المحاولة مرة أخرى.',
     payAtBranchBadge: 'الدفع عند الاستلام من الفرع',
     trackPermissionDenied: 'يمكنك تتبع الطلبات التي تم إنشاؤها من جلستك الحالية فقط.',
     errSessionRequired: 'تعذر بدء جلسة ضيف آمنة مع Firebase. يرجى المحاولة مرة أخرى.',
@@ -496,7 +527,7 @@ export const COPY: Record<
     emailRow: 'البريد الإلكتروني',
     socialCardTitle: 'تابعنا على منصات التواصل',
     trackTitle: 'تتبع الطلب مباشرة',
-    trackLookupPlaceholder: 'أدخل رقم مرجع الطلب (Order ID)',
+    trackLookupPlaceholder: 'أدخل PM-XXXXXX أو REQ-... أو المعرّف',
     trackLookupBtn: 'بحث',
     noActiveOrderTitle: 'لا يوجد طلب نشط حالياً',
     noActiveOrderDesc: 'أرسل طلبك من القائمة لمتابعة حالته مباشرة لحظة بلحظة من الانتظار حتى الاكتمال.',
@@ -573,7 +604,7 @@ export const COPY: Record<
     requestTypeBadge: 'طلب مبدئي',
     orderTypeBadge: 'طلب مؤكد',
     errInvalidItem: 'أحد الأصناف في السلة غير صالح أو مفقود. يرجى مراجعة السلة.',
-    errInvalidQuantity: 'الكمية يجب أن تكون رقماً صحيحاً بين ١ و ٩٩.',
+    errInvalidQuantity: 'الكمية يجب أن تكون رقماً صحيحاً بين ١ و ٥٠.',
     errRequestSubmitFailed: 'تعذر إرسال الطلب المبدئي إلى Firestore. سلتك محفوظة — يرجى المحاولة مرة أخرى.',
     requestStatusVerifiedTitle: 'تم التحقق من الأصناف والسعر — جاهز للاعتماد',
     requestVerifiedTotalLabel: 'الإجمالي النهائي المعتمد (ريال سعودي)',
@@ -610,6 +641,29 @@ export const COPY: Record<
     adminNoRequestsTitle: 'لا توجد طلبات مبدئية مطابقة',
     adminNoRequestsDesc: 'عند إرسال طلبات استلام مبدئية من تطبيق العميل ستظهر هنا مباشرة.',
     adminOrderCreatedBanner: 'تم اعتماد الطلب المبدئي وإنشاء الطلب الرسمي بنجاح',
+    cartReviewInsufficientStock: 'الكمية المطلوبة ({requested}) تتجاوز المخزون المتوفر حالياً ({available}).',
+    cartReviewMaxQty: 'الحد الأقصى لكمية الصنف هو {max}.',
+    cartReviewMaxCustomizations: 'الحد الأقصى للتخصيصات هو {max} خيارات لكل صنف.',
+    cartReviewSpecialInstructionsDisabled: 'ملاحظات التحضير غير متاحة لهذا الصنف حالياً.',
+    cartReviewSpecialInstructionsTooLong: 'ملاحظات التحضير يجب ألا تتجاوز {max} حرفاً.',
+    cartReviewMaxItemsExceeded: 'الحد الأقصى للطلب الواحد هو ٥ أصناف. يرجى تقليل عدد الأصناف قبل الإرسال.',
+    cartClearLineNoteBtn: 'مسح الملاحظة',
+    stockRemainingBadge: 'المتوفر: {count}',
+    stockLimitToast: 'تم الوصول للحد الأقصى المتوفر ({max}).',
+    maxCartLinesToast: 'الحد الأقصى للسلة هو {max} أصناف في الطلب الواحد.',
+    errOrderNoteTooLong: 'ملاحظات الطلب يجب ألا تتجاوز ٢٢٠ حرفاً.',
+    trackLookupNotFound: 'لم يتم العثور على طلب أو طلب مبدئي بهذا الرقم ضمن حسابك.',
+    trackLookupUnauthorized: 'لا يمكنك عرض هذا الطلب لأنه لا يخص جلستك الحالية.',
+    trackLookupSignInRequired: 'يرجى بدء الجلسة أو تسجيل الدخول للبحث عن طلباتك.',
+    trackLookupSearching: 'جاري البحث عن الطلب...',
+    errGoogleCredentialAlreadyInUse: 'حساب Google هذا مرتبط مسبقاً بحساب آخر. تم الحفاظ على جلستك الحالية وطلباتك كما هي دون تغيير.',
+    errGoogleNetworkFailed: 'حدث خطأ في الشبكة أثناء تسجيل الدخول عبر Google. تم الحفاظ على جلستك الحالية — يرجى المحاولة مرة أخرى.',
+    reorderEmptyError: 'تعذر إعادة الطلب لعدم وجود أصناف صالحة.',
+    reorderUnavailableError: 'أحد أصناف الطلب السابق غير متوفر حالياً أو تجاوز المخزون المتاح ({max}).',
+    reorderMaxItemsError: 'تعذر إعادة الطلب: الحد الأقصى هو ٥ أصناف مختلفة في الطلب الواحد.',
+    reorderMaxQtyError: 'تعذر إعادة الطلب: يجب أن تكون كمية كل صنف رقماً صحيحاً بين ١ و ٥٠.',
+    reorderMaxCustomizationsError: 'تعذر إعادة الطلب: الحد الأقصى هو ٨ خيارات تخصيص لكل صنف.',
+    reorderNoteTooLongError: 'تعذر إعادة الطلب: ملاحظات التحضير تتجاوز الحد الأقصى المسموح ({max} حرفاً).',
   },
   en: {
     brandName: 'Palm Metric',
@@ -714,8 +768,12 @@ export const COPY: Record<
     cartReviewOptionDisabled: 'One of your selected options is no longer active in the menu.',
     cartReviewItemUnavailable: 'This item is currently unavailable in the menu.',
     cartReviewConfigDisabled: 'Customizations for this item were disabled by the store.',
+    cartReviewConfigUnavailable: 'Could not verify live customization configuration for this item. Please retry before submitting your order.',
+    cartReviewConfigUnavailableSubmitBlocked: 'Some cart items could not be verified against live customization rules. Your cart is preserved — please retry before submitting.',
+    cartReviewRetryBtn: 'Retry Check',
     cartReviewRefreshBtn: 'Update to Live Price',
     cartReviewSubmitBlocked: 'Please review or remove updated items in your cart before placing the order.',
+    quickAddConfigUnavailable: 'Could not verify customization options for this item right now — please try again.',
     payAtBranchBadge: 'Pay upon pickup at branch',
     trackPermissionDenied: 'You can only view orders placed from your active guest or signed-in session.',
     errSessionRequired: 'Could not start a secure guest session with Firebase. Please try again.',
@@ -800,7 +858,7 @@ export const COPY: Record<
     emailRow: 'Email',
     socialCardTitle: 'Follow Us',
     trackTitle: 'Live Order Tracking',
-    trackLookupPlaceholder: 'Enter Firestore Order ID',
+    trackLookupPlaceholder: 'Enter PM-XXXXXX, REQ-..., or ID',
     trackLookupBtn: 'Find',
     noActiveOrderTitle: 'No active order yet',
     noActiveOrderDesc: 'Place an order from the menu to watch its status update live from Pending to Completed.',
@@ -877,7 +935,7 @@ export const COPY: Record<
     requestTypeBadge: 'Request',
     orderTypeBadge: 'Confirmed Order',
     errInvalidItem: 'One or more items in your cart has an invalid or missing item ID.',
-    errInvalidQuantity: 'Item quantity must be a whole number between 1 and 99.',
+    errInvalidQuantity: 'Item quantity must be a whole number between 1 and 50.',
     errRequestSubmitFailed: 'Could not submit your order request. Your cart is preserved — please try again.',
     requestStatusVerifiedTitle: 'Items & price verified — Ready for final order creation',
     requestVerifiedTotalLabel: 'Verified Final Order Total (SAR)',
@@ -914,5 +972,28 @@ export const COPY: Record<
     adminNoRequestsTitle: 'No matching order requests',
     adminNoRequestsDesc: 'Incoming customer pickup order requests will appear here in real time.',
     adminOrderCreatedBanner: 'Request approved and promoted to official order',
+    cartReviewInsufficientStock: 'Requested quantity ({requested}) exceeds currently available stock ({available}).',
+    cartReviewMaxQty: 'Maximum allowed quantity per item is {max}.',
+    cartReviewMaxCustomizations: 'At most {max} customization selections are allowed per item.',
+    cartReviewSpecialInstructionsDisabled: 'Special instructions are disabled for this item.',
+    cartReviewSpecialInstructionsTooLong: 'Special instructions must not exceed {max} characters.',
+    cartReviewMaxItemsExceeded: 'Orders are limited to 5 line items. Please remove extra lines before submitting.',
+    cartClearLineNoteBtn: 'Clear Note',
+    stockRemainingBadge: 'Available: {count}',
+    stockLimitToast: 'Maximum available quantity reached ({max}).',
+    maxCartLinesToast: 'You can add up to {max} distinct items per order.',
+    errOrderNoteTooLong: 'Order notes must not exceed 220 characters.',
+    trackLookupNotFound: 'No matching order or request was found for your active session.',
+    trackLookupUnauthorized: 'You are not authorized to view this order from the current session.',
+    trackLookupSignInRequired: 'Please sign in or wait for your session to look up orders.',
+    trackLookupSearching: 'Looking up order...',
+    errGoogleCredentialAlreadyInUse: 'This Google account is already linked to another user. Your current guest session and existing orders remain preserved.',
+    errGoogleNetworkFailed: 'Network error while signing in with Google. Your current session was preserved — please try again.',
+    reorderEmptyError: 'Cannot reorder: no valid order items were provided.',
+    reorderUnavailableError: 'Cannot reorder: one or more items are unavailable or exceed available stock ({max}).',
+    reorderMaxItemsError: 'Cannot reorder: orders are limited to 5 distinct line items.',
+    reorderMaxQtyError: 'Cannot reorder: each item quantity must be a whole number between 1 and 50.',
+    reorderMaxCustomizationsError: 'Cannot reorder: items can have at most 8 selected customizations.',
+    reorderNoteTooLongError: 'Cannot reorder: special instructions exceed the maximum length ({max} characters).',
   },
 };

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Bell,
@@ -22,6 +23,8 @@ import type { User } from 'firebase/auth';
 import { BUSINESS } from '../data/menu';
 import { COPY } from '../data/i18n';
 import {
+  fetchCustomerOrderRequestsOnce,
+  fetchCustomerOrdersOnce,
   subscribeCustomerOrderRequests,
   subscribeCustomerOrders,
   subscribeOrder,
@@ -29,6 +32,15 @@ import {
 } from '../lib/firestoreSync';
 import { formatPrice } from '../lib/format';
 import { initFCM } from '../lib/fcm';
+import {
+  formatOrderRequestItemBadges,
+  resolveOwnerScopedOrderLookup,
+} from '../lib/orderLookup';
+import {
+  normalizeOrderStatus,
+  reconcileOrderListWithTerminalGuard,
+  reconcileOrderWithTerminalGuard,
+} from '../lib/orderStatus';
 import type {
   Language,
   Order,
@@ -77,11 +89,12 @@ function RequestStatusIcon({ status }: { status: OrderRequestStatus }) {
       return <Clock className="h-6 w-6 text-[#1A3C2F]" />;
     case 'verified':
     case 'order_created':
-    case 'approved':
       return <CheckCircle2 className="h-6 w-6 text-[#1A3C2F]" />;
     case 'rejected':
-    case 'cancelled':
       return <XCircle className="h-6 w-6 text-[#912018]" />;
+    case 'unknown':
+    default:
+      return <AlertTriangle className="h-6 w-6 text-[#B54708]" />;
   }
 }
 
@@ -115,6 +128,11 @@ export function OrderTrackerPage({
   );
   const [error, setError] = useState<string | null>(null);
   const [lookupInput, setLookupInput] = useState('');
+  const [lookupPending, setLookupPending] = useState(false);
+  const [lookupStatusMessage, setLookupStatusMessage] = useState<{
+    tone: 'info' | 'error';
+    text: string;
+  } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [showReceipt, setShowReceipt] = useState<boolean>(() =>
     Boolean(justPlacedOrderId && justPlacedOrderId === activeOrderId),
@@ -146,7 +164,7 @@ export function OrderTrackerPage({
     const unsubOrders = subscribeCustomerOrders(
       firebaseUser.uid,
       (orders) => {
-        setCustomerOrders(orders);
+        setCustomerOrders((prev) => reconcileOrderListWithTerminalGuard(prev, orders));
       },
       () => {
         // ignore secondary list errors if single order lookup works
@@ -218,7 +236,7 @@ export function OrderTrackerPage({
     setLookedUpRequest(null);
 
     if (activeLiveOrder && activeLiveOrder.id === activeOrderId) {
-      setLookedUpOrder(activeLiveOrder);
+      setLookedUpOrder((prev) => reconcileOrderWithTerminalGuard(prev, activeLiveOrder));
       setLoading(false);
       setError(null);
       return;
@@ -230,7 +248,7 @@ export function OrderTrackerPage({
     const unsub = subscribeOrder(
       activeOrderId,
       (liveOrder) => {
-        setLookedUpOrder(liveOrder);
+        setLookedUpOrder((prev) => reconcileOrderWithTerminalGuard(prev, liveOrder));
         setLoading(false);
       },
       (err) => {
@@ -265,11 +283,28 @@ export function OrderTrackerPage({
       null
     : null;
 
-  const displayOrder: Order | null = !isTrackingRequest
+  useEffect(() => {
+    if (
+      displayRequest &&
+      displayRequest.status === 'order_created' &&
+      displayRequest.approvedOrderId &&
+      activeOrderId !== displayRequest.approvedOrderId
+    ) {
+      onSelectOrderId(displayRequest.approvedOrderId);
+    }
+  }, [displayRequest, activeOrderId, onSelectOrderId]);
+
+  const baseDisplayOrder: Order | null = !isTrackingRequest
     ? (activeLiveOrder && activeLiveOrder.id === activeOrderId ? activeLiveOrder : null) ??
       lookedUpOrder ??
       activeMeta?.receiptSnapshot ??
       null
+    : null;
+  const displayOrder: Order | null = baseDisplayOrder
+    ? reconcileOrderWithTerminalGuard(
+        lookedUpOrder?.id === baseDisplayOrder.id ? lookedUpOrder : activeMeta?.receiptSnapshot,
+        baseDisplayOrder,
+      )
     : null;
 
   const [pushEnabled, setPushEnabled] = useState<boolean>(
@@ -278,7 +313,12 @@ export function OrderTrackerPage({
   const [pushing, setPushing] = useState(false);
 
   useEffect(() => {
-    if (displayOrder?.status === 'Ready' && 'Notification' in window && Notification.permission === 'granted') {
+    if (
+      displayOrder &&
+      normalizeOrderStatus(displayOrder.status) === 'Ready' &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
       try {
         new Notification(lang === 'ar' ? 'طلبك جاهز في بالم مترك!' : 'Palm Metric: Order Ready!', {
           body: lang === 'ar' ? `طلبك ${displayOrder.orderNumber} أصبح جاهزاً.` : `Order ${displayOrder.orderNumber} is now ready!`,
@@ -288,7 +328,7 @@ export function OrderTrackerPage({
         console.warn('Failed to trigger background ready notification:', err);
       }
     }
-  }, [displayOrder?.status, displayOrder?.orderNumber, lang]);
+  }, [displayOrder, lang]);
 
   const handleEnablePush = async () => {
     setPushing(true);
@@ -315,12 +355,82 @@ export function OrderTrackerPage({
 
   const BackIcon = lang === 'ar' ? ArrowRight : ArrowLeft;
 
-  const handleLookup = (e: React.FormEvent) => {
+  const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = lookupInput.trim();
-    if (!cleaned) return;
-    onSelectOrderId(cleaned);
-    setLookupInput('');
+    if (!cleaned || lookupPending) return;
+    setLookupStatusMessage(null);
+
+    const immediate = resolveOwnerScopedOrderLookup({
+      query: cleaned,
+      customerUid: firebaseUser?.uid,
+      orders: customerOrders,
+      requests: customerRequests,
+      recentOrders,
+    });
+
+    if (immediate.status === 'found' && immediate.targetId) {
+      onSelectOrderId(immediate.targetId);
+      setLookupInput('');
+      return;
+    }
+
+    if (!firebaseUser?.uid) {
+      setLookupStatusMessage({
+        tone: 'error',
+        text: t.trackLookupSignInRequired,
+      });
+      return;
+    }
+
+    setLookupPending(true);
+    setLookupStatusMessage({ tone: 'info', text: t.trackLookupSearching });
+
+    try {
+      const [fetchedOrders, fetchedRequests] = await Promise.all([
+        fetchCustomerOrdersOnce(firebaseUser.uid),
+        fetchCustomerOrderRequestsOnce(firebaseUser.uid),
+      ]);
+      if (fetchedOrders.length > 0) {
+        setCustomerOrders((prev) => reconcileOrderListWithTerminalGuard(prev, fetchedOrders));
+      }
+      if (fetchedRequests.length > 0) setCustomerRequests(fetchedRequests);
+
+      const resolved = resolveOwnerScopedOrderLookup({
+        query: cleaned,
+        customerUid: firebaseUser.uid,
+        orders: fetchedOrders.length > 0 ? fetchedOrders : customerOrders,
+        requests: fetchedRequests.length > 0 ? fetchedRequests : customerRequests,
+        recentOrders,
+      });
+
+      if (resolved.status === 'found' && resolved.targetId) {
+        onSelectOrderId(resolved.targetId);
+        setLookupInput('');
+        setLookupStatusMessage(null);
+      } else {
+        setLookupStatusMessage({
+          tone: 'error',
+          text:
+            resolved.status === 'unauthorized'
+              ? t.trackLookupUnauthorized
+              : resolved.status === 'unauthenticated'
+                ? t.trackLookupSignInRequired
+                : t.trackLookupNotFound,
+        });
+      }
+    } catch (lookupErr) {
+      const msg = lookupErr instanceof Error ? lookupErr.message : '';
+      const isPermDenied =
+        msg.includes('Missing or insufficient permissions') ||
+        msg.includes('permission-denied');
+      setLookupStatusMessage({
+        tone: 'error',
+        text: isPermDenied ? t.trackLookupUnauthorized : t.trackLookupNotFound,
+      });
+    } finally {
+      setLookupPending(false);
+    }
   };
 
   const formattedDateTime = displayOrder?.createdAtMs
@@ -345,25 +455,42 @@ export function OrderTrackerPage({
           <span>{t.backToMenu}</span>
         </button>
 
-        <form onSubmit={handleLookup} className="flex w-full sm:w-auto items-center gap-2">
+        <form onSubmit={(e) => void handleLookup(e)} className="flex w-full sm:w-auto items-center gap-2">
           <div className="relative flex-1 sm:flex-initial">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C9A227]" />
             <input
               type="text"
               value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
+              onChange={(e) => {
+                setLookupInput(e.target.value);
+                if (lookupStatusMessage) setLookupStatusMessage(null);
+              }}
               placeholder={t.trackLookupPlaceholder}
               className="h-11 w-full sm:w-56 rounded-xl border border-[#C9A227]/35 bg-[#132D23] ps-9 pe-3 text-xs sm:text-sm text-[#F5F0E6] placeholder:text-[#F5F0E6]/50 focus:border-[#C9A227] focus:outline-none"
             />
           </div>
           <button
             type="submit"
-            className="palm-btn-gold min-h-[44px] rounded-xl px-4 text-xs sm:text-sm font-extrabold shrink-0 cursor-pointer"
+            disabled={lookupPending}
+            className="palm-btn-gold min-h-[44px] rounded-xl px-4 text-xs sm:text-sm font-extrabold shrink-0 cursor-pointer disabled:opacity-60"
           >
             {t.trackLookupBtn}
           </button>
         </form>
       </div>
+
+      {lookupStatusMessage && (
+        <p
+          role={lookupStatusMessage.tone === 'error' ? 'alert' : 'status'}
+          className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold ${
+            lookupStatusMessage.tone === 'error'
+              ? 'border border-[#FDA29B]/40 bg-[#4A1C1A] text-[#FEE4E2]'
+              : 'border border-[#C9A227]/35 bg-[#132D23] text-[#F5F0E6]'
+          }`}
+        >
+          {lookupStatusMessage.text}
+        </p>
+      )}
 
       {(() => {
         const mergedTabs = new Map<
@@ -547,8 +674,7 @@ export function OrderTrackerPage({
             },
           ];
 
-          const isPromotedRequest =
-            displayRequest.status === 'order_created' || displayRequest.status === 'approved';
+          const isPromotedRequest = displayRequest.status === 'order_created';
           const reqStepIdx = isPromotedRequest
             ? displayRequest.approvedOrderId
               ? 3
@@ -592,7 +718,10 @@ export function OrderTrackerPage({
                         {displayRequest.status === 'verified' && t.requestStatusVerifiedTitle}
                         {isPromotedRequest && t.requestStatusApprovedTitle}
                         {displayRequest.status === 'rejected' && t.requestStatusRejectedTitle}
-                        {displayRequest.status === 'cancelled' && t.requestStatusCancelledTitle}
+                        {displayRequest.status === 'unknown' &&
+                          (lang === 'ar'
+                            ? 'حالة الطلب غير مدعومة — يرجى التواصل مع الإدارة'
+                            : 'Order Request Status Needs Attention')}
                       </h1>
                     </div>
 
@@ -602,7 +731,7 @@ export function OrderTrackerPage({
                   </div>
 
                   {displayRequest.status !== 'rejected' &&
-                    displayRequest.status !== 'cancelled' && (
+                    displayRequest.status !== 'unknown' && (
                       <div className="mt-7 grid grid-cols-4 gap-2">
                         {requestSteps.map((step, idx) => {
                           const reached = idx <= reqStepIdx;
@@ -639,12 +768,33 @@ export function OrderTrackerPage({
                       {displayRequest.rejectionReason}
                     </div>
                   )}
+
+                  {displayRequest.status === 'unknown' && (
+                    <div
+                      role="alert"
+                      className="mt-4 rounded-xl border border-[#B54708]/40 bg-[#FEF0C7] px-4 py-3 text-xs sm:text-sm font-bold text-[#B54708]"
+                    >
+                      <p>
+                        {lang === 'ar'
+                          ? 'لا يمكن عرض مرحلة هذا الطلب حالياً لأن حالته غير مدعومة أو قيد التحقق الفني.'
+                          : 'This request currently has an unsupported status and requires manual review.'}
+                      </p>
+                      {displayRequest.rawStatus && (
+                        <p className="mt-1 font-en text-xs opacity-90">
+                          {lang === 'ar' ? 'الحالة المسجلة:' : 'Recorded status:'}{' '}
+                          {displayRequest.rawStatus}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-5 sm:p-7 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#546E61]">
                     <span>{t.requestReferenceLabel}</span>
-                    <span className="font-en text-[#1A3C2F]">{displayRequest.requestId}</span>
+                    <span className="font-en text-[#1A3C2F]">
+                      {displayRequest.requestReference || displayRequest.requestNumber} · {displayRequest.requestId}
+                    </span>
                   </div>
 
                   {displayRequest.orderNote && (
@@ -655,71 +805,79 @@ export function OrderTrackerPage({
                   )}
 
                   <ul className="divide-y divide-[#1A3C2F]/10">
-                    {displayRequest.items.map((item, idx) => (
-                      <li key={`${item.itemId}-${idx}`} className="py-3 space-y-1">
-                        <p className="text-sm font-extrabold text-[#1A3C2F]">
-                          <span className="font-en text-[#9E7C16] me-1.5">
-                            {item.quantity}x
-                          </span>
-                          {lang === 'ar'
-                            ? item.nameAr || item.name || item.itemId
-                            : item.name || item.itemId}
-                          {item.temperature && (
-                            <span className="mx-1.5 text-xs font-bold text-[#8C6E10]">
-                              ({item.temperature === 'Hot' ? t.hotLabel : t.coldLabel})
+                    {displayRequest.items.map((item, idx) => {
+                      const badges = formatOrderRequestItemBadges(item);
+                      return (
+                        <li key={`${item.itemId}-${idx}`} className="py-3 space-y-1">
+                          <p className="text-sm font-extrabold text-[#1A3C2F]">
+                            <span className="font-en text-[#9E7C16] me-1.5">
+                              {item.quantity}x
                             </span>
-                          )}
-                        </p>
-                        {(item.selectedSizeId ||
-                          (item.milkOption && item.milkOption !== 'none') ||
-                          (item.selectedCustomizations &&
-                            item.selectedCustomizations.length > 0)) && (
-                          <p className="text-xs text-[#4A6457]">
-                            {[
-                              item.selectedSizeId,
-                              item.milkOption && item.milkOption !== 'none'
-                                ? item.milkOption
-                                : undefined,
-                              ...(item.selectedCustomizations ?? []).map((c) => c.optionId),
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                            {lang === 'ar'
+                              ? item.nameAr || item.name || item.itemId
+                              : item.name || item.itemId}
+                            {item.temperature && (
+                              <span className="mx-1.5 text-xs font-bold text-[#8C6E10]">
+                                ({item.temperature === 'Hot' ? t.hotLabel : t.coldLabel})
+                              </span>
+                            )}
                           </p>
-                        )}
-                        {item.specialInstructions && (
-                          <p className="text-xs text-[#546E61]">{item.specialInstructions}</p>
-                        )}
-                      </li>
-                    ))}
+                          {badges.length > 0 && (
+                            <p className="text-xs text-[#4A6457]">
+                              {badges.join(' · ')}
+                            </p>
+                          )}
+                          {item.specialInstructions && (
+                            <p className="text-xs text-[#546E61]">{item.specialInstructions}</p>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
 
-                  {displayRequest.verifiedPricing ? (
+                  {displayRequest.verifiedPricing &&
+                  Array.isArray(displayRequest.verifiedPricing.items) &&
+                  displayRequest.verifiedPricing.items.length > 0 ? (
                     <div className="rounded-2xl border border-[#1E6B38]/30 bg-[#DCE8DE]/75 p-4 space-y-2.5 text-xs sm:text-sm">
                       <p className="font-extrabold text-[#1A3C2F]">
                         {t.requestVerifiedBreakdownTitle}
                       </p>
                       <ul className="space-y-1.5 text-xs text-[#1A3C2F]">
-                        {displayRequest.verifiedPricing.items.map((line, i) => (
-                          <li
-                            key={`${line.itemId}-${i}`}
-                            className="flex items-center justify-between gap-2 font-bold"
-                          >
-                            <span>
-                              <span className="font-en text-[#9E7C16] me-1">
-                                {line.quantity}x
+                        {displayRequest.verifiedPricing.items.map((line, i) => {
+                          const rawLine = line as unknown as Record<string, unknown>;
+                          const lineTotal =
+                            typeof line.lineTotalSar === 'number'
+                              ? line.lineTotalSar
+                              : typeof rawLine.lineTotal === 'number'
+                                ? rawLine.lineTotal
+                                : 0;
+                          return (
+                            <li
+                              key={`${line.itemId}-${i}`}
+                              className="flex items-center justify-between gap-2 font-bold"
+                            >
+                              <span>
+                                <span className="font-en text-[#9E7C16] me-1">
+                                  {line.quantity}x
+                                </span>
+                                {lang === 'ar' ? line.nameAr || line.name : line.name}
                               </span>
-                              {lang === 'ar' ? line.nameAr || line.name : line.name}
-                            </span>
-                            <span className="font-en tabular-nums">
-                              {formatPrice(line.lineTotalSar)} {t.currency}
-                            </span>
-                          </li>
-                        ))}
+                              <span className="font-en tabular-nums">
+                                {formatPrice(lineTotal)} {t.currency}
+                              </span>
+                            </li>
+                          );
+                        })}
                       </ul>
                       <div className="border-t border-[#1A3C2F]/15 pt-2 flex items-center justify-between font-extrabold text-[#1A3C2F]">
                         <span>{t.requestVerifiedTotalLabel}</span>
                         <span className="font-en text-base text-[#1E6B38] tabular-nums">
-                          {formatPrice(displayRequest.verifiedPricing.totalBillSar)} {t.currency}
+                          {formatPrice(
+                            displayRequest.verifiedPricing.totalBillSar ??
+                              displayRequest.verifiedTotalSar ??
+                              0,
+                          )}{' '}
+                          {t.currency}
                         </span>
                       </div>
                     </div>
@@ -839,6 +997,13 @@ export function OrderTrackerPage({
                         </>
                       )}
                   </h1>
+
+                  {displayOrder.status === 'Cancelled' && displayOrder.cancellationReason && (
+                    <p className="mt-2 rounded-lg bg-[#FDF2F0] px-3 py-1.5 text-xs font-bold text-[#9B2C20]">
+                      {lang === 'ar' ? 'السبب: ' : 'Reason: '}
+                      {displayOrder.cancellationReason}
+                    </p>
+                  )}
 
                   {displayOrder.status === 'Ready' && alarmStoppedForOrder && !isAlarmRinging && (
                     <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#DCE8DE] px-2.5 py-1 text-xs font-bold text-[#1E6B38]">

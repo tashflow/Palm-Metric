@@ -1,0 +1,116 @@
+name: Firestore Rules Emulator QA (Candidate Only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules-qa-candidate
+  cancel-in-progress: false
+
+jobs:
+  rules-emulator-qa:
+    name: Candidate Rules Emulator Authorization QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      QA_PROJECT_ID: demo-palm-metric-qa
+      QA_TOOLS_DIR: /tmp/palm-rules-qa-tools
+      QA_REPORT_PATH: qa-artifacts/emulator-qa-report.json
+      EXPECTED_RULES_SHA256: 22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9
+      EXPECTED_RULES_BYTES: "54422"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Verify Candidate Rules Baseline Integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f firestore.unified.candidate.rules
+          ACTUAL_SHA="$(sha256sum firestore.unified.candidate.rules | awk '{print $1}')"
+          ACTUAL_BYTES="$(wc -c < firestore.unified.candidate.rules | tr -d ' ')"
+          echo "Candidate Rules SHA-256: ${ACTUAL_SHA}"
+          echo "Candidate Rules bytes:   ${ACTUAL_BYTES}"
+          if [[ "${ACTUAL_SHA}" != "${EXPECTED_RULES_SHA256}" ]]; then
+            echo "ERROR: Candidate Rules SHA-256 mismatch (expected ${EXPECTED_RULES_SHA256}, got ${ACTUAL_SHA})" >&2
+            exit 1
+          fi
+          if [[ "${ACTUAL_BYTES}" != "${EXPECTED_RULES_BYTES}" ]]; then
+            echo "ERROR: Candidate Rules size mismatch (expected ${EXPECTED_RULES_BYTES}, got ${ACTUAL_BYTES})" >&2
+            exit 1
+          fi
+
+      - name: Verify QA Emulator Configuration Targets Candidate Rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f firebase.emulator.qa.json
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("firebase.emulator.qa.json", "utf8"));
+            if (cfg?.firestore?.rules !== "firestore.unified.candidate.rules") {
+              console.error("ERROR: firebase.emulator.qa.json does not target firestore.unified.candidate.rules");
+              process.exit(1);
+            }
+            if (cfg?.emulators?.firestore?.host !== "127.0.0.1" || cfg?.emulators?.firestore?.port !== 8089) {
+              console.error("ERROR: Unexpected emulator host/port in firebase.emulator.qa.json");
+              process.exit(1);
+            }
+            console.log("Emulator config verified: 127.0.0.1:8089 -> firestore.unified.candidate.rules");
+          '
+
+      - name: Install Pinned QA Tooling in Isolated Temp Directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${QA_TOOLS_DIR}"
+          mkdir -p "${QA_TOOLS_DIR}"
+          cat > "${QA_TOOLS_DIR}/package.json" <<'EOF'
+          {
+            "name": "palm-metric-rules-qa-tools",
+            "private": true,
+            "version": "1.0.0"
+          }
+          EOF
+          npm --prefix "${QA_TOOLS_DIR}" install --no-audit --no-fund --save-exact \
+            firebase-tools@15.39.0 \
+            @firebase/rules-unit-testing@6.0.0 \
+            firebase@13.5.1
+
+      - name: Execute 40-Test Firestore Rules Emulator QA Suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-artifacts
+          "${QA_TOOLS_DIR}/node_modules/.bin/firebase" emulators:exec \
+            --config firebase.emulator.qa.json \
+            --project "${QA_PROJECT_ID}" \
+            --only firestore \
+            "node scripts/stage04o50.rules.emulator.test.mjs" \
+            2>&1 | tee qa-artifacts/emulator-qa.log
+
+      - name: Upload Emulator Log and JSON Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: firestore-rules-qa-report
+          path: |
+            qa-artifacts/emulator-qa.log
+            qa-artifacts/emulator-qa-report.json
+          if-no-files-found: warn
+          retention-days: 14

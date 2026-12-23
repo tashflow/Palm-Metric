@@ -7,7 +7,10 @@ export const ADMIN_EMAILS = new Set<string>([
   'tashflow26@gmail.com',
 ]);
 
-export const ADMIN_UIDS = new Set<string>(['39H76y4E55g5yX2uY0lE5bQ3a393']);
+export const ADMIN_UIDS = new Set<string>([
+  '39H76y4E55g5yX2uY0lE5bQ3a393',
+  'jPgFPc8KbsXaPrdkyrbCQSFDMOP2',
+]);
 
 export class AdminApprovalError extends Error {
   readonly code: string;

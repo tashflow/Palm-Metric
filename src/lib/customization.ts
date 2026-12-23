@@ -31,15 +31,47 @@ export function inferItemAllowsMilk(item: MenuItem | undefined | null): boolean 
   return MILK_COMPATIBLE_CATEGORIES.has(cat);
 }
 
+export type CustomizationResolutionStatus = 'loading' | 'ready' | 'none' | 'unavailable';
+
+export type QuickAddOutcome = 'add' | 'open_modal' | 'blocked_unavailable';
+
+export function resolveQuickAddOutcome(entry: {
+  status: CustomizationResolutionStatus;
+  config: ProductCustomizationConfig | null | undefined;
+}): QuickAddOutcome {
+  if (entry.status === 'unavailable' || entry.status === 'loading') {
+    return 'blocked_unavailable';
+  }
+  if (
+    entry.status === 'ready' &&
+    entry.config?.enabled &&
+    entry.config.groups.some((g) => g.enabled && g.required)
+  ) {
+    return 'open_modal';
+  }
+  return 'add';
+}
+
+export function shouldShowCustomizationUnavailableWarning(
+  configStatus: CustomizationResolutionStatus,
+): boolean {
+  return configStatus === 'unavailable';
+}
+
 export function resolveEffectiveCustomizationConfig(
   item: MenuItem | null | undefined,
   primaryConfig: ProductCustomizationConfig | null | undefined,
   hasFirestoreDoc: boolean,
   coffeeOptions: CoffeeOptionsSettings = DEFAULT_COFFEE_OPTIONS,
+  configStatus?: CustomizationResolutionStatus,
 ): ProductCustomizationConfig | null {
   // Admin productCustomizations/{productId} is always authoritative when present
   if (hasFirestoreDoc || primaryConfig) {
     return primaryConfig ?? null;
+  }
+  // Fail closed: unavailable or still-loading configs must never synthesize legacy fallback
+  if (configStatus === 'unavailable' || configStatus === 'loading') {
+    return null;
   }
   if (!item) return null;
 
@@ -372,6 +404,8 @@ export interface CustomizationValidationResult {
   valid: boolean;
   groupErrors: Record<string, CustomizationGroupValidationError>;
   hasBrokenRequiredGroup: boolean;
+  exceedsTotalCustomizationsLimit: boolean;
+  totalSelectedCount: number;
 }
 
 export function validateCustomizationSelections(
@@ -381,6 +415,7 @@ export function validateCustomizationSelections(
   const activeGroups = getActiveCustomizationGroups(config);
   const brokenRequired = getBrokenRequiredGroups(config);
   const groupErrors: Record<string, CustomizationGroupValidationError> = {};
+  let totalSelectedCount = 0;
 
   brokenRequired.forEach((group) => {
     groupErrors[group.id] = {
@@ -399,6 +434,7 @@ export function validateCustomizationSelections(
       enabledOptionIds.has(id),
     );
     const count = chosen.length;
+    totalSelectedCount += count;
     const min = group.required ? Math.max(1, group.minSelections) : group.minSelections;
     const max =
       group.type === 'single'
@@ -414,10 +450,14 @@ export function validateCustomizationSelections(
     }
   });
 
+  const exceedsTotalCustomizationsLimit = totalSelectedCount > MAX_ITEM_CUSTOMIZATIONS_CAP;
+
   return {
-    valid: Object.keys(groupErrors).length === 0,
+    valid: Object.keys(groupErrors).length === 0 && !exceedsTotalCustomizationsLimit,
     groupErrors,
     hasBrokenRequiredGroup: brokenRequired.length > 0,
+    exceedsTotalCustomizationsLimit,
+    totalSelectedCount,
   };
 }
 
@@ -551,8 +591,32 @@ export function formatSelectedCustomizationsDetailedBilingual(
   );
 }
 
+export const MAX_CART_LINE_ITEMS = 5;
+export const MAX_ITEM_QUANTITY_CAP = 50;
+export const MAX_ITEM_CUSTOMIZATIONS_CAP = 8;
+export const MAX_LINE_NOTE_LENGTH = 160;
+
+export function getMaxAllowedQtyForItem(menuItem: MenuItem | undefined): number {
+  if (!menuItem) return MAX_ITEM_QUANTITY_CAP;
+  if (!menuItem.inStock) return 0;
+  if (
+    typeof menuItem.stockQuantity === 'number' &&
+    Number.isFinite(menuItem.stockQuantity)
+  ) {
+    if (menuItem.stockQuantity <= 0) return 0;
+    return Math.min(MAX_ITEM_QUANTITY_CAP, Math.floor(menuItem.stockQuantity));
+  }
+  return MAX_ITEM_QUANTITY_CAP;
+}
+
 export type CartReviewReason =
   | { code: 'item_unavailable' }
+  | { code: 'insufficient_stock'; requestedQty: number; availableQty: number }
+  | { code: 'max_quantity_exceeded'; maxQty: number }
+  | { code: 'max_customizations_exceeded'; maxCustomizations: number }
+  | { code: 'special_instructions_disabled' }
+  | { code: 'special_instructions_too_long'; maxLength: number }
+  | { code: 'config_unavailable' }
   | { code: 'config_disabled' }
   | { code: 'option_disabled'; optionName: string; optionNameAr?: string }
   | { code: 'price_changed'; oldPrice: number; newPrice: number };
@@ -569,59 +633,133 @@ export function auditCartItemAgainstLiveCatalog(
   config: ProductCustomizationConfig | null | undefined,
   configLoaded: boolean,
   coffeeOptions: CoffeeOptionsSettings = DEFAULT_COFFEE_OPTIONS,
+  configStatus?: CustomizationResolutionStatus,
+  options?: {
+    catalogLoaded?: boolean;
+    totalSkuQuantity?: number;
+  },
 ): CartItemConsistencyResult {
   const reasons: CartReviewReason[] = [];
 
-  if (menuItem && !menuItem.inStock) {
+  if (options?.catalogLoaded && !menuItem) {
+    reasons.push({ code: 'item_unavailable' });
+  } else if (menuItem && !menuItem.inStock) {
     reasons.push({ code: 'item_unavailable' });
   }
 
+  const lineQty = cartItem.quantity;
+  const totalSkuQty = options?.totalSkuQuantity ?? lineQty;
+  if (
+    typeof lineQty !== 'number' ||
+    !Number.isFinite(lineQty) ||
+    !Number.isInteger(lineQty) ||
+    lineQty < 1 ||
+    lineQty > MAX_ITEM_QUANTITY_CAP ||
+    totalSkuQty > MAX_ITEM_QUANTITY_CAP
+  ) {
+    reasons.push({ code: 'max_quantity_exceeded', maxQty: MAX_ITEM_QUANTITY_CAP });
+  } else if (
+    menuItem &&
+    menuItem.inStock &&
+    typeof menuItem.stockQuantity === 'number' &&
+    Number.isFinite(menuItem.stockQuantity) &&
+    totalSkuQty > menuItem.stockQuantity
+  ) {
+    reasons.push({
+      code: 'insufficient_stock',
+      requestedQty: totalSkuQty,
+      availableQty: Math.max(0, Math.floor(menuItem.stockQuantity)),
+    });
+  }
+
   const selections = cartItem.customizations ?? [];
+  if (selections.length > MAX_ITEM_CUSTOMIZATIONS_CAP) {
+    reasons.push({
+      code: 'max_customizations_exceeded',
+      maxCustomizations: MAX_ITEM_CUSTOMIZATIONS_CAP,
+    });
+  }
+
+  const cleanLineNote = typeof cartItem.note === 'string' ? cartItem.note.trim() : '';
+  if (cleanLineNote.length > MAX_LINE_NOTE_LENGTH) {
+    reasons.push({
+      code: 'special_instructions_too_long',
+      maxLength: MAX_LINE_NOTE_LENGTH,
+    });
+  }
+
   const isLegacyCoffeeFallbackSelection =
     selections.length > 0 && selections.every((s) => s.groupId === 'legacy-milk');
 
   let expectedUnitPrice = roundCurrency(cartItem.price);
 
-  if (selections.length > 0 && configLoaded) {
-    const effectiveConfig = config
+  const isConfigUnavailable =
+    configStatus === 'unavailable' || (!configLoaded && configStatus !== 'loading');
+
+  if (isConfigUnavailable) {
+    reasons.push({ code: 'config_unavailable' });
+  }
+
+  if (!isConfigUnavailable && configLoaded) {
+    const resolvedConfig = config
       ? config
-      : isLegacyCoffeeFallbackSelection
-        ? resolveEffectiveCustomizationConfig(menuItem, null, false, coffeeOptions)
+      : selections.length > 0 && isLegacyCoffeeFallbackSelection
+        ? resolveEffectiveCustomizationConfig(menuItem, null, false, coffeeOptions, 'none')
         : null;
 
-    if (!effectiveConfig || !effectiveConfig.enabled) {
-      reasons.push({ code: 'config_disabled' });
-    } else {
-      let liveOptionsTotal = 0;
-      let allOptionsValid = true;
+    if (
+      resolvedConfig &&
+      resolvedConfig.allowSpecialInstructions === false &&
+      cleanLineNote.length > 0
+    ) {
+      reasons.push({ code: 'special_instructions_disabled' });
+    }
 
-      selections.forEach((sel) => {
-        const group = effectiveConfig.groups.find((g) => g.id === sel.groupId && g.enabled);
-        const opt = group?.options.find((o) => o.id === sel.optionId && o.enabled);
-        if (!group || !opt) {
-          allOptionsValid = false;
-          reasons.push({
-            code: 'option_disabled',
-            optionName: sel.optionName,
-            optionNameAr: sel.optionNameAr,
-          });
-        } else {
-          liveOptionsTotal = roundCurrency(
-            liveOptionsTotal + sanitizeAdditionalPrice(opt.additionalPrice),
-          );
-        }
-      });
+    if (selections.length > 0) {
+      if (!resolvedConfig || !resolvedConfig.enabled) {
+        reasons.push({ code: 'config_disabled' });
+      } else {
+        let liveOptionsTotal = 0;
+        let allOptionsValid = true;
 
-      if (allOptionsValid && menuItem) {
-        expectedUnitPrice = roundCurrency(menuItem.price + liveOptionsTotal);
-        const currentUnitPrice = roundCurrency(cartItem.price);
-        if (Math.abs(expectedUnitPrice - currentUnitPrice) >= 0.01) {
-          reasons.push({
-            code: 'price_changed',
-            oldPrice: currentUnitPrice,
-            newPrice: expectedUnitPrice,
-          });
+        selections.forEach((sel) => {
+          const group = resolvedConfig.groups.find((g) => g.id === sel.groupId && g.enabled);
+          const opt = group?.options.find((o) => o.id === sel.optionId && o.enabled);
+          if (!group || !opt) {
+            allOptionsValid = false;
+            reasons.push({
+              code: 'option_disabled',
+              optionName: sel.optionName,
+              optionNameAr: sel.optionNameAr,
+            });
+          } else {
+            liveOptionsTotal = roundCurrency(
+              liveOptionsTotal + sanitizeAdditionalPrice(opt.additionalPrice),
+            );
+          }
+        });
+
+        if (allOptionsValid && menuItem) {
+          expectedUnitPrice = roundCurrency(menuItem.price + liveOptionsTotal);
+          const currentUnitPrice = roundCurrency(cartItem.price);
+          if (Math.abs(expectedUnitPrice - currentUnitPrice) >= 0.01) {
+            reasons.push({
+              code: 'price_changed',
+              oldPrice: currentUnitPrice,
+              newPrice: expectedUnitPrice,
+            });
+          }
         }
+      }
+    } else if (menuItem) {
+      expectedUnitPrice = roundCurrency(menuItem.price);
+      const currentPrice = roundCurrency(cartItem.price);
+      if (Math.abs(expectedUnitPrice - currentPrice) >= 0.01) {
+        reasons.push({
+          code: 'price_changed',
+          oldPrice: currentPrice,
+          newPrice: expectedUnitPrice,
+        });
       }
     }
   } else if (selections.length === 0 && menuItem) {
@@ -642,3 +780,99 @@ export function auditCartItemAgainstLiveCatalog(
     expectedUnitPrice,
   };
 }
+
+export interface LiveCustomizationEntryLike {
+  config: ProductCustomizationConfig | null;
+  status: Exclude<CustomizationResolutionStatus, 'loading'>;
+}
+
+export interface CheckoutVerificationSummary {
+  auditMap: Map<string, CartItemConsistencyResult>;
+  hasPendingConfigVerification: boolean;
+  hasBlockingReview: boolean;
+  hasUnavailableConfigReview: boolean;
+  exceedsMaxOrderItems: boolean;
+  blockedReasonKey:
+    | 'cartReviewConfigUnavailableSubmitBlocked'
+    | 'cartReviewSubmitBlocked'
+    | 'cartReviewMaxItemsExceeded'
+    | 'customizationLoading'
+    | null;
+}
+
+export function evaluateCheckoutVerificationState(
+  cart: CartItem[],
+  menuLookup: Map<string, MenuItem>,
+  liveConfigs: Record<string, LiveCustomizationEntryLike | undefined>,
+  coffeeOptions: CoffeeOptionsSettings = DEFAULT_COFFEE_OPTIONS,
+): CheckoutVerificationSummary {
+  const auditMap = new Map<string, CartItemConsistencyResult>();
+  let hasPendingConfigVerification = false;
+  let hasBlockingReview = false;
+  let hasUnavailableConfigReview = false;
+  const exceedsMaxOrderItems = cart.length > MAX_CART_LINE_ITEMS;
+
+  const skuTotals = new Map<string, number>();
+  cart.forEach((item) => {
+    const qty =
+      typeof item.quantity === 'number' && Number.isFinite(item.quantity)
+        ? item.quantity
+        : 0;
+    skuTotals.set(item.itemId, (skuTotals.get(item.itemId) ?? 0) + qty);
+  });
+
+  const catalogLoaded = menuLookup.size > 0;
+
+  cart.forEach((item) => {
+    const liveMenuItem = menuLookup.get(item.itemId);
+    const liveConfigEntry = liveConfigs[item.itemId];
+    if (!liveConfigEntry) {
+      hasPendingConfigVerification = true;
+    }
+    const configStatus: CustomizationResolutionStatus = liveConfigEntry
+      ? liveConfigEntry.status
+      : 'loading';
+    const configLoaded = Boolean(
+      liveConfigEntry && liveConfigEntry.status !== 'unavailable',
+    );
+    const audit = auditCartItemAgainstLiveCatalog(
+      item,
+      liveMenuItem,
+      liveConfigEntry?.config,
+      configLoaded,
+      coffeeOptions,
+      configStatus,
+      {
+        catalogLoaded,
+        totalSkuQuantity: skuTotals.get(item.itemId) ?? item.quantity,
+      },
+    );
+    auditMap.set(item.cartKey, audit);
+    if (audit.status === 'review_required') {
+      hasBlockingReview = true;
+      if (audit.reasons.some((r) => r.code === 'config_unavailable')) {
+        hasUnavailableConfigReview = true;
+      }
+    }
+  });
+
+  const blockedReasonKey = hasUnavailableConfigReview
+    ? 'cartReviewConfigUnavailableSubmitBlocked'
+    : hasBlockingReview
+      ? 'cartReviewSubmitBlocked'
+      : exceedsMaxOrderItems
+        ? 'cartReviewMaxItemsExceeded'
+        : hasPendingConfigVerification
+          ? 'customizationLoading'
+          : null;
+
+  return {
+    auditMap,
+    hasPendingConfigVerification,
+    hasBlockingReview,
+    hasUnavailableConfigReview,
+    exceedsMaxOrderItems,
+    blockedReasonKey,
+  };
+}
+

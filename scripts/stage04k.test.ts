@@ -409,7 +409,7 @@ async function main(): Promise<void> {
         orderType: 'pickup',
         currency: 'SAR',
         status: 'pending_review',
-        items: [{ itemId: 'cotd-small', quantity: 1 }],
+        items: [{ itemId: 'cotd-small', quantity: 1, selectedSizeId: 'small' }],
       }),
       createRequestDoc: async () => {
         writeAttempts += 1;
@@ -445,7 +445,7 @@ async function main(): Promise<void> {
           orderType: 'pickup',
           currency: 'SAR',
           status: 'pending_review',
-          items: [{ itemId: 'cotd-small', quantity: 1 }],
+          items: [{ itemId: 'cotd-small', quantity: 1, selectedSizeId: 'small' }],
         };
       },
       createRequestDoc: async () => {
@@ -699,9 +699,9 @@ async function main(): Promise<void> {
     assertEqual(normalizeOrderRequestStatus('in_review'), 'reviewing', 'in_review -> reviewing');
     assertEqual(normalizeOrderRequestStatus('verified'), 'verified', 'verified -> verified');
     assertEqual(normalizeOrderRequestStatus('order_created'), 'order_created', 'order_created -> order_created');
-    assertEqual(normalizeOrderRequestStatus('approved'), 'approved', 'approved -> approved');
+    assertEqual(normalizeOrderRequestStatus('approved'), 'order_created', 'approved -> order_created');
     assertEqual(normalizeOrderRequestStatus('declined'), 'rejected', 'declined -> rejected');
-    assertEqual(normalizeOrderRequestStatus('canceled'), 'cancelled', 'canceled -> cancelled');
+    assertEqual(normalizeOrderRequestStatus('canceled'), 'rejected', 'canceled -> rejected');
 
     const reqSnap = mapOrderRequestSnapshot('req_snap_001', {
       requestId: 'req_snap_001',
@@ -713,7 +713,7 @@ async function main(): Promise<void> {
       approvedOrderNumber: 'PM-7711',
       items: [{ itemId: 'cotd-small', quantity: 2 }],
     });
-    assertEqual(reqSnap.status, 'approved', 'Maps approved status');
+    assertEqual(reqSnap.status, 'order_created', 'Maps legacy approved status to order_created');
     assertEqual(reqSnap.approvedOrderId, 'ord_final_77', 'Preserves approvedOrderId link');
     assertEqual(reqSnap.requestNumber, formatOrderRequestNumber('req_snap_001'), 'Formats REQ- ref');
 

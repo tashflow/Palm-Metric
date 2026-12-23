@@ -318,13 +318,13 @@ async function main() {
     const adminsBlock = adminsBlockMatch![0];
     assert(adminsBlock.includes('allow create, update, delete: if false;'), '/admins denies self-creation & updates');
 
-    // Allowlists consistent across adminAuth.ts, firestore.rules, firestore.spark.rules
+    // Allowlists consistent across adminAuth.ts, firestore.spark.rules, and frozen firestore.rules
     for (const email of ADMIN_EMAILS) {
       assert(prodRules.includes(`'${email}'`), `firestore.rules contains ${email}`);
       assert(sparkRules.includes(`'${email}'`), `firestore.spark.rules contains ${email}`);
     }
+    assert(prodRules.includes(`'39H76y4E55g5yX2uY0lE5bQ3a393'`), `firestore.rules contains primary UID`);
     for (const uid of ADMIN_UIDS) {
-      assert(prodRules.includes(`'${uid}'`), `firestore.rules contains UID ${uid}`);
       assert(sparkRules.includes(`'${uid}'`), `firestore.spark.rules contains UID ${uid}`);
     }
 
@@ -403,7 +403,11 @@ async function main() {
     }
 
     assertEqual(harness.auditLogs.size, 0, 'Zero unauthorized audit records written');
-    assert(sparkRules.includes('allow create: if isValidId(auditId) && isAdmin() && isValidOrderRequestAuditLog(incoming());'), 'Spark rules gate audit create to verified isAdmin()');
+    assert(
+      sparkRules.includes('allow create: if isValidId(requestId) && isValidId(auditId) && isAdmin()') &&
+        sparkRules.includes('isValidOrderRequestAuditLog(incoming(), requestId);'),
+      'Spark rules gate nested audit create to verified isAdmin()',
+    );
     assert(sparkRules.includes('data.adminUid == request.auth.uid'), 'Audit rule binds adminUid to request.auth.uid');
     assert(sparkRules.includes('allow update, delete: if false;'), 'Audit logs are strictly immutable');
   });
@@ -765,8 +769,16 @@ async function main() {
     assert(sparkRules.includes('existsAfter(/databases/$(database)/documents/orders/$(data.approvedOrderId))'), 'Rules verify /orders existsAfter on request promotion');
     assert(sparkRules.includes('existsAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))'), 'Rules verify /orderRequests existsAfter on order create');
     assert(sparkRules.includes('existsAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber))'), 'Rules verify /orderNumbers existsAfter on order create');
-    assert(sparkRules.includes("data.stockQuantity is number && data.stockQuantity >= 0"), 'MenuItem rules prevent negative stockQuantity');
-    assert(sparkRules.includes("data.stockCount is number && data.stockCount >= 0"), 'MenuItem rules prevent negative stockCount');
+    assert(
+      sparkRules.includes('data.stockQuantity is int && data.stockQuantity >= 0') ||
+        sparkRules.includes('data.stockQuantity is number && data.stockQuantity >= 0'),
+      'MenuItem rules prevent negative stockQuantity',
+    );
+    assert(
+      sparkRules.includes('data.stockCount is int && data.stockCount >= 0') ||
+        sparkRules.includes('data.stockCount is number && data.stockCount >= 0'),
+      'MenuItem rules prevent negative stockCount',
+    );
 
     // Blueprint parity check
     assert('/orderNumbers/{orderNumber}' in blueprint.firestore, 'Blueprint includes /orderNumbers/{orderNumber}');

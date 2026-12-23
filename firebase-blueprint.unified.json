@@ -1,0 +1,572 @@
+{
+  "schemaVersion": "2.0.0",
+  "stage": "04O.45",
+  "title": "Palm Metric Unified Canonical Firestore Blueprint",
+  "description": "Canonical schema, access-control, and status-lifecycle blueprint grounded directly in firestore.unified.candidate.rules (SHA-256 22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9) and the verified Stage 04O.44B Customer/Admin shared contract. Legacy firebase-blueprint.json and firestore.spark.rules remain archived and unmodified.",
+  "canonicalRules": {
+    "file": "firestore.unified.candidate.rules",
+    "bytes": 54422,
+    "sha256": "22d552d4a5d7775f845ebb2c2eeffcccc58e18493ea93c6b9177b02534d57ac9",
+    "defaultRule": "match /{document=**} { allow read, write: if false; }",
+    "matchBlockCount": 18,
+    "headerCommentNote": "Rules header comment reads '16 PATHS' prior to adding #17 /inventoryReconciliations; actual rule set contains 18 match blocks (#1-#17 including subcollections /orderRequests/{requestId}/auditLogs/{logId}, /orders/{orderId}/auditLogs/{logId}, and /mediaAssets/{assetId}/chunks/{chunkId})."
+  },
+  "discrepancies": [
+    {
+      "path": "/users/{uid}",
+      "status": "absent_default_denied",
+      "note": "No match /users/{uid} block exists in firestore.unified.candidate.rules; access is denied by the global default-deny rule. No rule has been invented in this blueprint."
+    },
+    {
+      "path": "/productCustomizations/{productId}",
+      "status": "parameter_name_clarified",
+      "note": "Candidate Rules binds document parameter {productId} (not {groupId})."
+    },
+    {
+      "path": "/orderNumbers/{orderNumber}",
+      "status": "parameter_name_clarified",
+      "note": "Candidate Rules binds document parameter {orderNumber} (not {numberId})."
+    },
+    {
+      "path": "/orderRequestAuditLogs/{auditId}",
+      "status": "parameter_name_clarified",
+      "note": "Candidate Rules binds document parameter {auditId} (not {logId})."
+    },
+    {
+      "path": "/mediaAssets/{assetId}/chunks/{chunkId}",
+      "status": "present_in_candidate_rules",
+      "note": "Chunked media subcollection exists as match block #13 (lines 965-984) in firestore.unified.candidate.rules."
+    }
+  ],
+  "sharedContracts": {
+    "orderRequestStatus": {
+      "canonicalValues": [
+        "pending_review",
+        "reviewing",
+        "verified",
+        "rejected",
+        "order_created"
+      ],
+      "failClosedFallback": "unknown",
+      "clientReadNormalization": {
+        "pending_review": ["pending_review", "pending", "submitted"],
+        "reviewing": ["reviewing", "under_review", "in_review"],
+        "verified": ["verified", "price_verified"],
+        "rejected": ["rejected", "declined", "cancelled", "canceled"],
+        "order_created": ["order_created", "approved", "promoted"],
+        "unknown": "Any missing, empty, malformed, or unrecognized value maps to 'unknown' with bounded rawStatus (<=64 chars) and reviewStatus='needs_attention'. All workflow actions fail closed."
+      },
+      "rulesWriteTransitions": {
+        "create": "pending_review",
+        "from_pending_review": ["reviewing", "verified", "rejected", "order_created"],
+        "from_reviewing_or_legacy_aliases": ["verified", "rejected", "order_created"],
+        "from_verified": ["rejected", "order_created"],
+        "terminal": ["rejected", "order_created"]
+      },
+      "legacyAliasHandling": {
+        "approved": "Normalizes to 'order_created' on read; never written on new transitions.",
+        "cancelled_and_canceled": "Option A: normalize to 'rejected' on read; customer UI renders as rejected (not cancelled official order)."
+      }
+    },
+    "officialOrderStatus": {
+      "values": ["Pending", "Preparing", "Ready", "Completed", "Cancelled"],
+      "allowedTransitionsFrom": ["Pending", "Preparing", "Ready"],
+      "terminalValues": ["Completed", "Cancelled"],
+      "cancellationRequirements": {
+        "requiresReconciliationDoc": "/inventoryReconciliations/{orderId}",
+        "stockRestoredTrueRequires": "reconciliation_completed",
+        "stockRestoredFalseRequires": "inventory_reconciliation_pending"
+      }
+    },
+    "archivedLegacyArtifacts": [
+      "firestore.rules",
+      "firestore.spark.rules",
+      "firebase-blueprint.json",
+      "scripts/fixtures/stage04o39_admin/firestore.spark.rules",
+      "scripts/fixtures/stage04o39_admin/firebase-blueprint.json"
+    ]
+  },
+  "entities": {
+    "MenuItem": {
+      "description": "Catalog menu item with synchronized availability and optional stock counts.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "nameAr": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "price": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "description": { "type": "string", "maxLength": 400 },
+        "descriptionAr": { "type": "string", "maxLength": 400 },
+        "inStock": { "type": "boolean" },
+        "isAvailable": { "type": "boolean" },
+        "available": { "type": "boolean" },
+        "outOfStock": { "type": "boolean" },
+        "stockStatus": { "type": "string", "maxLength": 40 },
+        "stockQuantity": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "stockCount": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "imageUrl": { "type": "string", "maxLength": 2048, "note": "data: URIs forbidden" },
+        "storagePath": { "type": "string", "maxLength": 512 },
+        "allowMilkOption": { "type": "boolean" },
+        "coconutMilkPrice": { "type": "number", "minimum": 0, "maximum": 500 },
+        "allowTemperature": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["name", "category", "price", "description", "inStock", "imageUrl", "storagePath", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "nameAr": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "isActive": { "type": "boolean" },
+        "allowMilkOption": { "type": "boolean" },
+        "allowTemperature": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["key", "nameEn", "nameAr", "sortOrder", "isActive", "allowMilkOption", "allowTemperature", "createdAt", "updatedAt"]
+    },
+    "CoffeeOptionsSettings": {
+      "properties": {
+        "milkSelectionEnabled": { "type": "boolean" },
+        "coconutMilkExtraPrice": { "type": "number", "minimum": 0, "maximum": 500 },
+        "hotColdSelectionEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["milkSelectionEnabled", "coconutMilkExtraPrice", "hotColdSelectionEnabled", "updatedAt"]
+    },
+    "PricingSettings": {
+      "properties": {
+        "taxEnabled": { "type": "boolean" },
+        "taxRatePercent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "discountEnabled": { "type": "boolean" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountValue": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "discountLabel": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["updatedAt"]
+    },
+    "Billboard": {
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 2048, "note": "data: URIs forbidden" },
+        "storagePath": { "type": "string", "maxLength": 512 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["title", "mediaType", "mediaUrl", "storagePath", "isActive", "createdAt", "updatedAt"]
+    },
+    "ProductCustomization": {
+      "properties": {
+        "productId": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "allowSpecialInstructions": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "timestamp" },
+        "groups": { "type": "array", "minItems": 0, "maxItems": 8 }
+      },
+      "required": ["productId", "enabled", "schemaVersion", "allowSpecialInstructions", "updatedBy", "updatedAt", "groups"]
+    },
+    "OrderRequest": {
+      "properties": {
+        "requestId": { "type": "string" },
+        "requestReference": { "type": "string", "maxLength": 32 },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string", "maxLength": 80 },
+        "customerContact": { "type": "string", "maxLength": 80 },
+        "orderType": { "type": "string", "const": "pickup" },
+        "pickupType": { "type": "string" },
+        "pickupWindow": { "type": "string" },
+        "currency": { "type": "string", "const": "SAR" },
+        "lang": { "type": "string", "enum": ["ar", "en"] },
+        "notes": { "type": "string", "maxLength": 220 },
+        "orderNote": { "type": "string", "maxLength": 220 },
+        "notesTruncated": { "type": "boolean" },
+        "items": { "type": "array", "minItems": 1, "maxItems": 5 },
+        "status": {
+          "type": "string",
+          "enum": ["pending_review", "reviewing", "verified", "rejected", "order_created"],
+          "note": "Client normalizes legacy aliases and fails closed to 'unknown' on malformed/unsupported values."
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["unreviewed", "in_review", "verified", "needs_attention", "approved", "rejected"]
+        },
+        "requestSource": { "type": "string", "enum": ["customer-app-spark", "palm-metric-customer-preview"] },
+        "sourceApp": { "type": "string" },
+        "clientEstimatedTotal": { "type": "number" },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "payloadHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "reviewedBy": { "type": "string" },
+        "reviewedByEmail": { "type": "string" },
+        "reviewedAt": { "type": "timestamp" },
+        "verifiedBy": { "type": "string" },
+        "verifiedByEmail": { "type": "string" },
+        "verifiedAt": { "type": "timestamp" },
+        "verifiedTotalSar": { "type": "number" },
+        "verifiedPricing": { "type": "object" },
+        "verifiedItems": { "type": "array", "minItems": 1, "maxItems": 5 },
+        "approvedOrderId": { "type": "string", "note": "Must equal 'ord_' + requestId" },
+        "approvedOrderNumber": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedByEmail": { "type": "string" },
+        "approvedAt": { "type": "timestamp" },
+        "rejectedBy": { "type": "string" },
+        "rejectedByEmail": { "type": "string" },
+        "rejectedAt": { "type": "timestamp" },
+        "rejectionReason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "auditTrail": { "type": "array", "maxItems": 25 },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["requestId", "requestReference", "customerUid", "customerName", "customerContact", "orderType", "currency", "requestSource", "items", "status", "createdAt", "updatedAt"]
+    },
+    "OrderRequestAuditLog": {
+      "properties": {
+        "id": { "type": "string" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestReference": { "type": "string" },
+        "action": {
+          "type": "string",
+          "enum": [
+            "start_review", "verify", "verify_request", "price_verified", "price_verification",
+            "approve", "approve_and_promote", "order_promoted", "order_promotion",
+            "reject", "reject_request", "duplicate_approval_blocked", "verification_blocked", "submitted"
+          ]
+        },
+        "adminUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string", "const": "admin" },
+        "note": { "type": "string", "maxLength": 240 },
+        "details": { "type": "string", "maxLength": 300 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["requestId", "action", "createdAt"]
+    },
+    "OfficialOrder": {
+      "properties": {
+        "orderNumber": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerContact": { "type": "string" },
+        "items": { "type": "array", "minItems": 1, "maxItems": 5 },
+        "subtotal": { "type": "number" },
+        "discountTotal": { "type": "number" },
+        "taxTotal": { "type": "number" },
+        "totalBill": { "type": "number", "minimum": 0 },
+        "currency": { "type": "string" },
+        "orderType": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Preparing", "Ready", "Completed", "Cancelled"] },
+        "notes": { "type": "string", "maxLength": 220 },
+        "sourceRequestId": { "type": "string", "note": "orderId must equal 'ord_' + sourceRequestId" },
+        "cancelledBy": { "type": "string", "maxLength": 128 },
+        "cancelledByEmail": { "type": "string", "maxLength": 160 },
+        "cancelledAt": { "type": "timestamp" },
+        "cancellationReason": { "type": "string", "maxLength": 300 },
+        "stockRestored": { "type": "boolean" },
+        "reconciliationStatus": { "type": "string", "enum": ["reconciliation_completed", "inventory_reconciliation_pending"] },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["orderNumber", "customerUid", "totalBill", "status", "sourceRequestId", "approvedBy", "approvedAt", "createdAt", "updatedAt"]
+    },
+    "OrderAuditLog": {
+      "properties": {
+        "id": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "sourceRequestId": { "type": "string" },
+        "action": { "type": "string", "enum": ["order_cancelled", "status_updated", "inventory_reconciled"] },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "const": "admin" },
+        "fromStatus": { "type": "string", "enum": ["Pending", "Preparing", "Ready", "Completed", "Cancelled"] },
+        "toStatus": { "type": "string", "enum": ["Pending", "Preparing", "Ready", "Completed", "Cancelled"] },
+        "stockRestored": { "type": "boolean" },
+        "reconciliationStatus": { "type": "string", "enum": ["reconciliation_completed", "inventory_reconciliation_pending"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdAtIso": { "type": "string", "minLength": 10, "maxLength": 64 },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["id", "orderId", "action", "actorUid", "actorRole", "toStatus", "createdAtIso", "createdAt"]
+    },
+    "OrderNumberClaim": {
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "orderId": { "type": "string" },
+        "requestId": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["orderNumber", "orderId", "requestId", "customerUid", "createdAt"]
+    },
+    "AdminUser": {
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "enabled": { "type": "boolean" },
+        "isAdmin": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["email", "displayName", "enabled", "isAdmin", "createdAt"]
+    },
+    "MediaAsset": {
+      "properties": {
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "totalBytes": { "type": "integer", "minimum": 1, "maximum": 16777216 },
+        "chunkCount": { "type": "integer", "minimum": 0, "maximum": 40 },
+        "isPublic": { "type": "boolean" },
+        "inlineData": { "type": "string", "maxLength": 800000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["mimeType", "totalBytes", "chunkCount", "isPublic", "createdBy", "createdAt"]
+    },
+    "MediaChunk": {
+      "properties": {
+        "index": { "type": "integer", "minimum": 0, "maximum": 39 },
+        "data": { "type": "string", "minLength": 1, "maxLength": 800000 },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["index", "data", "createdAt"]
+    },
+    "FcmToken": {
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "token": { "type": "string", "minLength": 10, "maxLength": 4096 },
+        "updatedAt": { "type": "string|timestamp" },
+        "userAgent": { "type": "string", "maxLength": 1024 }
+      },
+      "required": ["uid", "token", "updatedAt", "userAgent"]
+    },
+    "InventoryReconciliation": {
+      "properties": {
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "sourceRequestId": { "type": "string" },
+        "status": { "type": "string", "enum": ["reconciliation_completed", "inventory_reconciliation_pending"] },
+        "items": { "type": "array", "minItems": 1, "maxItems": 5 },
+        "unresolvedItemIds": { "type": "array", "maxItems": 5 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "timestamp" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["orderId", "orderNumber", "status", "items", "createdBy", "createdAt", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/menu/{itemId}": {
+      "rulesLine": 810,
+      "schema": "MenuItem",
+      "access": {
+        "get": "validId && (admin || existing.inStock == true)",
+        "list": "resource.inStock == true || admin",
+        "create": "admin + isValidMenuItem + serverTimestamps",
+        "update": "admin + isValidMenuItem + immutable createdAt + allowlisted keys",
+        "delete": "admin"
+      }
+    },
+    "/categories/{categoryId}": {
+      "rulesLine": 832,
+      "schema": "Category",
+      "access": {
+        "get": "validId && (admin || existing.isActive == true)",
+        "list": "admin || resource.isActive == true",
+        "create": "admin + isValidCategory + serverTimestamps",
+        "update": "admin + isValidCategory + immutable createdAt",
+        "delete": "admin"
+      }
+    },
+    "/settings/{settingId}": {
+      "rulesLine": 841,
+      "schema": "CoffeeOptionsSettings | PricingSettings",
+      "access": {
+        "get": "settingId == 'coffeeOptions' || admin",
+        "list": "admin",
+        "create": "admin (coffeeOptions or pricing only)",
+        "update": "admin (coffeeOptions or pricing only)",
+        "delete": "denied"
+      }
+    },
+    "/billboards/{billboardId}": {
+      "rulesLine": 854,
+      "schema": "Billboard",
+      "access": {
+        "get": "validId && (admin || existing.isActive == true)",
+        "list": "admin || resource.isActive == true",
+        "create": "admin + isValidBillboard + serverTimestamps",
+        "update": "admin + isValidBillboard + immutable createdAt + allowlisted keys",
+        "delete": "admin"
+      }
+    },
+    "/productCustomizations/{productId}": {
+      "rulesLine": 872,
+      "schema": "ProductCustomization",
+      "access": {
+        "get": "validId && (admin || resource == null || existing.enabled == true)",
+        "list": "admin || resource.enabled == true",
+        "create": "admin + isValidProductCustomization",
+        "update": "admin + isValidProductCustomization",
+        "delete": "admin"
+      }
+    },
+    "/orderRequests/{requestId}": {
+      "rulesLine": 880,
+      "schema": "OrderRequest",
+      "access": {
+        "get": "signedIn && (admin || existing.customerUid == auth.uid)",
+        "list": "signedIn && (admin || resource.customerUid == auth.uid)",
+        "create": "signedIn + isValidOrderRequestCreate (status == pending_review)",
+        "update": "admin + isValidOrderRequestAdminUpdate (strict transitions & atomic promotion binding)",
+        "delete": "denied"
+      }
+    },
+    "/orderRequests/{requestId}/auditLogs/{logId}": {
+      "rulesLine": 892,
+      "schema": "OrderRequestAuditLog",
+      "access": {
+        "get": "admin",
+        "list": "admin",
+        "create": "admin + requestId match + isValidOrderRequestAuditLog",
+        "update": "denied",
+        "delete": "denied"
+      }
+    },
+    "/orderRequestAuditLogs/{auditId}": {
+      "rulesLine": 900,
+      "schema": "OrderRequestAuditLog",
+      "access": {
+        "get": "admin",
+        "list": "admin",
+        "create": "admin + isValidOrderRequestAuditLog",
+        "update": "denied",
+        "delete": "denied"
+      }
+    },
+    "/orders/{orderId}": {
+      "rulesLine": 908,
+      "schema": "OfficialOrder",
+      "access": {
+        "get": "signedIn && (admin || existing.customerUid == auth.uid)",
+        "list": "signedIn && (admin || resource.customerUid == auth.uid)",
+        "create": "admin + isValidPromotedOrderCreate (atomic promotion binding)",
+        "update": "admin + isValidOrderUpdate (status only, or Cancelled with atomic inventoryReconciliations doc)",
+        "delete": "denied"
+      }
+    },
+    "/orders/{orderId}/auditLogs/{logId}": {
+      "rulesLine": 934,
+      "schema": "OrderAuditLog",
+      "access": {
+        "get": "admin",
+        "list": "admin",
+        "create": "admin + isValidOrderAuditLog",
+        "update": "denied",
+        "delete": "denied"
+      }
+    },
+    "/orderNumbers/{orderNumber}": {
+      "rulesLine": 942,
+      "schema": "OrderNumberClaim",
+      "access": {
+        "get": "admin",
+        "list": "admin",
+        "create": "admin + isValidOrderNumberClaim (getAfter order match)",
+        "update": "denied",
+        "delete": "denied"
+      }
+    },
+    "/admins/{adminUid}": {
+      "rulesLine": 950,
+      "schema": "AdminUser",
+      "access": {
+        "get": "signedIn && (auth.uid == adminUid || admin)",
+        "list": "admin",
+        "create": "denied",
+        "update": "denied",
+        "delete": "denied"
+      }
+    },
+    "/mediaAssets/{assetId}": {
+      "rulesLine": 957,
+      "schema": "MediaAsset",
+      "access": {
+        "get": "admin || existing.isPublic == true",
+        "list": "admin || resource.isPublic == true",
+        "create": "admin + isValidMediaAsset",
+        "update": "denied",
+        "delete": "admin"
+      }
+    },
+    "/mediaAssets/{assetId}/chunks/{chunkId}": {
+      "rulesLine": 965,
+      "schema": "MediaChunk",
+      "access": {
+        "get": "parent exists && (admin || parent.isPublic == true)",
+        "list": "denied",
+        "create": "admin + parent exists + isValidMediaChunk",
+        "update": "denied",
+        "delete": "admin"
+      }
+    },
+    "/reports/{reportId}": {
+      "rulesLine": 988,
+      "schema": null,
+      "access": {
+        "get": "admin",
+        "list": "admin",
+        "create": "denied",
+        "update": "denied",
+        "delete": "admin"
+      },
+      "note": "Closed to client creation and updates (zero verified writers in Customer or Admin)."
+    },
+    "/fcmTokens/{tokenId}": {
+      "rulesLine": 996,
+      "schema": "FcmToken",
+      "access": {
+        "get": "validTokenId && signedIn && (admin || existing.uid == auth.uid)",
+        "list": "signedIn && (resource.uid == auth.uid || admin)",
+        "create": "validTokenId && signedIn && isValidFcmToken + allowlisted keys",
+        "update": "validTokenId && signedIn && owner + immutable uid + isValidFcmToken",
+        "delete": "validTokenId && signedIn && (admin || existing.uid == auth.uid)"
+      }
+    },
+    "/idempotencyKeys/{keyId}": {
+      "rulesLine": 1013,
+      "schema": null,
+      "access": {
+        "get": "denied",
+        "list": "denied",
+        "create": "denied",
+        "update": "denied",
+        "delete": "denied"
+      }
+    },
+    "/inventoryReconciliations/{orderId}": {
+      "rulesLine": 1018,
+      "schema": "InventoryReconciliation",
+      "access": {
+        "get": "admin",
+        "list": "admin",
+        "create": "admin + non-existent + isValidInventoryReconciliation + getAfter order Cancelled",
+        "update": "admin + existing.status == inventory_reconciliation_pending + immutable identity fields",
+        "delete": "denied"
+      }
+    }
+  }
+}

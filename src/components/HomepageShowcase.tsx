@@ -252,7 +252,12 @@ interface FeaturedCoffeeSectionProps {
   coffeeOptions?: CoffeeOptionsSettings;
   getTempForItem: (itemId: string) => TempChoice;
   onSetTemp: (itemId: string, temp: TempChoice) => void;
-  getCartQuantity: (item: MenuItem) => { cartKey: string; qty: number };
+  getCartQuantity: (item: MenuItem) => {
+    cartKey: string;
+    qty: number;
+    skuQty: number;
+    maxQty: number;
+  };
   onQuickAdd: (item: MenuItem, temp?: TempChoice) => void;
   onUpdateQty: (cartKey: string, delta: number) => void;
   onSelectItem: (item: MenuItem) => void;
@@ -326,7 +331,8 @@ export function FeaturedCoffeeSection({
           const outOfStock = !item.inStock;
           const showsTemp = resolveItemSupportsTemperature(item, [], coffeeOptions);
           const currentTemp = showsTemp ? getTempForItem(item.id) : undefined;
-          const { cartKey, qty } = getCartQuantity(item);
+          const { cartKey, qty, skuQty, maxQty } = getCartQuantity(item);
+          const atMaxStock = skuQty >= maxQty;
           const displayImage = item.imageUrl || getCategoryArtwork(item.category);
 
           return (
@@ -447,8 +453,9 @@ export function FeaturedCoffeeSection({
                       {qty === 0 ? (
                         <button
                           type="button"
+                          disabled={atMaxStock}
                           onClick={() => onQuickAdd(item, currentTemp)}
-                          className="palm-btn-gold flex-1 min-h-[44px] rounded-xl px-4 py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          className="palm-btn-gold flex-1 min-h-[44px] rounded-xl px-4 py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <Plus className="h-4 w-4 stroke-[2.5]" />
                           <span>{t.addBtn}</span>
@@ -468,9 +475,10 @@ export function FeaturedCoffeeSection({
                           </span>
                           <button
                             type="button"
+                            disabled={atMaxStock}
                             onClick={() => onUpdateQty(cartKey, 1)}
                             aria-label="Increase quantity"
-                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#C9A227] text-[#142A20] hover:bg-[#D4AE34] cursor-pointer"
+                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#C9A227] text-[#142A20] hover:bg-[#D4AE34] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <Plus className="h-4 w-4 stroke-[2.5]" />
                           </button>

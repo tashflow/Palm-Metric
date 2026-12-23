@@ -209,10 +209,25 @@ export function buildBilingualOrderRequestWhatsAppSummary(params: {
 
     lines.push(`• ${item.quantity}x ${displayTitle}${tempSuffix}`);
 
-    if (item.selectedSizeId) {
+    const hasSizeSelection = Boolean(
+      item.selectedCustomizations?.some(
+        (sel) =>
+          /^(size|cup[-_]?size)$/i.test(sel.groupId.trim()) ||
+          /size|حجم/i.test(`${sel.groupId} ${sel.groupName ?? ''}`),
+      ),
+    );
+    const hasMilkSelection = Boolean(
+      item.selectedCustomizations?.some(
+        (sel) =>
+          sel.groupId === 'legacy-milk' ||
+          /milk|حليب/i.test(`${sel.groupId} ${sel.groupName ?? ''} ${sel.optionName ?? ''}`),
+      ),
+    );
+
+    if (item.selectedSizeId && !hasSizeSelection) {
       lines.push(`  - Size / الحجم: ${item.selectedSizeId}`);
     }
-    if (item.milkOption && item.milkOption !== 'none') {
+    if (item.milkOption && item.milkOption !== 'none' && !hasMilkSelection) {
       const milkLabel =
         item.milkOption === 'coconut'
           ? 'Coconut Milk / حليب جوز الهند'

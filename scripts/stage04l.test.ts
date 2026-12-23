@@ -829,7 +829,7 @@ async function main() {
   await runTest('17. Customer tracker maps verified breakdown, order_created link, rejection reason, and audit snapshot', () => {
     assertEqual(normalizeOrderRequestStatus('verified'), 'verified', 'Maps verified cleanly');
     assertEqual(normalizeOrderRequestStatus('order_created'), 'order_created', 'Maps order_created cleanly');
-    assertEqual(normalizeOrderRequestStatus('approved'), 'approved', 'Preserves legacy approved');
+    assertEqual(normalizeOrderRequestStatus('approved'), 'order_created', 'Normalizes legacy approved to order_created');
 
     const mappedReq = mapOrderRequestSnapshot('req_track_99', {
       ...makeSampleRequestDoc('req_track_99'),
@@ -897,7 +897,7 @@ async function main() {
     const headerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Header.tsx'), 'utf8');
 
     assert(!prodRules.includes('orderRequestAuditLogs'), 'Production firestore.rules left untouched');
-    assert(sparkRules.includes('match /orderRequestAuditLogs/{auditId}'), 'Spark rules include /orderRequestAuditLogs');
+    assert(sparkRules.includes('match /auditLogs/{auditId}'), 'Spark rules include nested /orderRequests/{requestId}/auditLogs/{auditId}');
     assert(sparkRules.includes('allow update, delete: if false;'), 'Audit logs cannot be modified or deleted');
     assert(
       sparkRules.includes("!(existing().status in ['order_created', 'approved', 'rejected', 'cancelled'])"),
@@ -911,7 +911,7 @@ async function main() {
       sparkRules.includes("data.approvedBy == request.auth.uid"),
       'Spark rules bind approvedBy to authenticated admin UID',
     );
-    assert('/orderRequestAuditLogs/{auditId}' in blueprint.firestore, 'Blueprint documents /orderRequestAuditLogs/{auditId}');
+    assert('/orderRequests/{requestId}/auditLogs/{auditId}' in blueprint.firestore, 'Blueprint documents /orderRequests/{requestId}/auditLogs/{auditId}');
 
     assert(!adminService.includes('firebase/functions'), 'Stage 04L admin service has zero Cloud Functions runtime dependency');
     assert(!adminService.includes('createPalmMetricOrder'), 'Stage 04L does not invoke legacy callable');

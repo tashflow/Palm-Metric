@@ -8,8 +8,13 @@ import {
   DEFAULT_COFFEE_OPTIONS,
   getActiveCustomizationGroups,
   getLocalizedLabel,
+  getMaxAllowedQtyForItem,
+  MAX_ITEM_CUSTOMIZATIONS_CAP,
+  MAX_ITEM_QUANTITY_CAP,
+  MAX_LINE_NOTE_LENGTH,
   resolveEffectiveCustomizationConfig,
   resolveItemSupportsTemperature,
+  shouldShowCustomizationUnavailableWarning,
   toggleCustomizationOption,
   validateCustomizationSelections,
 } from '../lib/customization';
@@ -34,6 +39,7 @@ import {
   getMenuItemTastingNotes,
 } from '../lib/menuFilter';
 import type {
+  CartItem,
   CoffeeOptionsSettings,
   CustomizationGroup,
   Language,
@@ -55,6 +61,7 @@ export interface AddToCartCustomizationPayload {
 interface MenuItemModalProps {
   lang: Language;
   item: MenuItem | null;
+  cart?: CartItem[];
   coffeeOptions?: CoffeeOptionsSettings;
   onClose: () => void;
   onAddToCart: (
@@ -90,6 +97,7 @@ function getGroupRuleText(group: CustomizationGroup, lang: Language): string {
 export function MenuItemModal({
   lang,
   item,
+  cart = [],
   coffeeOptions = DEFAULT_COFFEE_OPTIONS,
   onClose,
   onAddToCart,
@@ -149,8 +157,9 @@ export function MenuItemModal({
         firestoreConfig,
         hasFirestoreDoc,
         coffeeOptions,
+        configStatus,
       ),
-    [item, firestoreConfig, hasFirestoreDoc, coffeeOptions],
+    [item, firestoreConfig, hasFirestoreDoc, coffeeOptions, configStatus],
   );
 
   const activeGroups = useMemo(
@@ -191,11 +200,29 @@ export function MenuItemModal({
     [item, activeGroups, coffeeOptions],
   );
 
+  const inCartSkuQty = useMemo(() => {
+    if (!item) return 0;
+    return cart
+      .filter((c) => c.itemId === item.id)
+      .reduce((sum, c) => sum + (Number.isFinite(c.quantity) ? c.quantity : 0), 0);
+  }, [cart, item]);
+
+  const maxSkuCap = useMemo(() => getMaxAllowedQtyForItem(item ?? undefined), [item]);
+  const remainingAddable = Math.max(0, maxSkuCap - inCartSkuQty);
+  const effectiveMaxSelectable = Math.min(MAX_ITEM_QUANTITY_CAP, remainingAddable);
+
+  useEffect(() => {
+    if (effectiveMaxSelectable > 0 && quantity > effectiveMaxSelectable) {
+      setQuantity(effectiveMaxSelectable);
+    }
+  }, [effectiveMaxSelectable, quantity]);
+
   if (!item) return null;
 
   const hasCustomizations = activeGroups.length > 0;
   const allowSpecialInstructions = effectiveConfig?.allowSpecialInstructions !== false;
   const estimatedLineTotal = roundCurrency(pricing.unitPrice * quantity);
+  const isSkuLimitReached = !item.inStock || remainingAddable <= 0;
 
   const handleToggleOption = (groupId: string, optionId: string) => {
     const result = toggleCustomizationOption(
@@ -214,9 +241,16 @@ export function MenuItemModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!item.inStock) return;
+    if (
+      isSkuLimitReached ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      quantity > effectiveMaxSelectable
+    ) {
+      return;
+    }
 
-    if (!validation.valid) {
+    if (!validation.valid || pricing.selectedItems.length > MAX_ITEM_CUSTOMIZATIONS_CAP) {
       setShowValidationErrors(true);
       return;
     }
@@ -224,7 +258,7 @@ export function MenuItemModal({
     onAddToCart(
       item,
       quantity,
-      note.trim(),
+      allowSpecialInstructions ? note.trim() : '',
       showTempSelector ? temp : undefined,
       pricing.selectedItems.length > 0
         ? {
@@ -323,6 +357,14 @@ export function MenuItemModal({
                 <span className={item.inStock ? 'text-[#2D6249]' : 'text-[#912018]'}>
                   {item.inStock ? t.inStockLabel : t.outOfStockLabel}
                 </span>
+                {item.inStock && typeof item.stockQuantity === 'number' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-en text-[#8C6E10]">
+                      {t.stockRemainingBadge.replace('{count}', String(item.stockQuantity))}
+                    </span>
+                  </>
+                )}
               </div>
               <h2 className="mt-1 text-xl sm:text-2xl font-extrabold text-[#1A3C2F]">
                 {primaryName}
@@ -407,8 +449,11 @@ export function MenuItemModal({
             </div>
           )}
 
-          {configStatus === 'unavailable' && !hasCustomizations && (
-            <p className="rounded-2xl border border-[#C9A227]/35 bg-[#EFE8D7] px-3.5 py-2.5 text-xs font-semibold text-[#546E61] leading-relaxed">
+          {shouldShowCustomizationUnavailableWarning(configStatus) && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-[#C9A227]/35 bg-[#EFE8D7] px-3.5 py-2.5 text-xs font-semibold text-[#546E61] leading-relaxed"
+            >
               {t.customizationUnavailableNotice}
             </p>
           )}
@@ -561,16 +606,21 @@ export function MenuItemModal({
 
           {allowSpecialInstructions && item.inStock && (
             <div className="space-y-1.5">
-              <label
-                htmlFor="modal-item-note"
-                className="block text-xs font-bold text-[#4A6457]"
-              >
-                {t.specialInstructionsLabel}
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="modal-item-note"
+                  className="block text-xs font-bold text-[#4A6457]"
+                >
+                  {t.specialInstructionsLabel}
+                </label>
+                <span className="font-en text-[11px] font-semibold text-[#546E61] tabular-nums">
+                  {note.length}/{MAX_LINE_NOTE_LENGTH}
+                </span>
+              </div>
               <input
                 id="modal-item-note"
                 type="text"
-                maxLength={160}
+                maxLength={MAX_LINE_NOTE_LENGTH}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={t.notesPlaceholder}
@@ -605,26 +655,46 @@ export function MenuItemModal({
             </div>
           )}
 
+          {validation.exceedsTotalCustomizationsLimit && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl border border-[#912018]/25 bg-[#FEE4E2] px-3.5 py-2.5 text-xs font-bold text-[#912018]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                {t.cartReviewMaxCustomizations.replace('{max}', String(MAX_ITEM_CUSTOMIZATIONS_CAP))}
+              </span>
+            </div>
+          )}
+
+          {item.inStock && remainingAddable <= 0 && (
+            <p role="status" className="text-xs font-bold text-[#8C6E10]">
+              {t.stockLimitToast.replace('{max}', String(maxSkuCap))}
+            </p>
+          )}
+
           <div className="flex items-center gap-3 pt-3 border-t border-[#1A3C2F]/10">
             <div className="flex items-center rounded-xl bg-[#1A3C2F] p-1 text-[#F5F0E6]">
               <button
                 type="button"
-                disabled={!item.inStock}
+                disabled={isSkuLimitReached || quantity <= 1}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
-                className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[#254E3E] cursor-pointer disabled:opacity-50"
+                className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[#254E3E] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Minus className="h-4 w-4" />
               </button>
               <span className="w-8 text-center font-en text-sm font-extrabold text-[#C9A227] tabular-nums">
-                {quantity}
+                {remainingAddable <= 0 ? 0 : quantity}
               </span>
               <button
                 type="button"
-                disabled={!item.inStock}
-                onClick={() => setQuantity((q) => Math.min(20, q + 1))}
+                disabled={isSkuLimitReached || quantity >= effectiveMaxSelectable}
+                onClick={() =>
+                  setQuantity((q) => Math.min(effectiveMaxSelectable, q + 1))
+                }
                 aria-label="Increase quantity"
-                className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[#254E3E] cursor-pointer disabled:opacity-50"
+                className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[#254E3E] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -632,12 +702,14 @@ export function MenuItemModal({
 
             <button
               type="submit"
-              disabled={!item.inStock || validation.hasBrokenRequiredGroup}
-              className="palm-btn-gold flex-1 min-h-[48px] rounded-xl px-4 py-3 text-sm font-extrabold cursor-pointer disabled:opacity-50"
+              disabled={isSkuLimitReached || validation.hasBrokenRequiredGroup}
+              className="palm-btn-gold flex-1 min-h-[48px] rounded-xl px-4 py-3 text-sm font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {item.inStock
-                ? `${t.addBtn} · ${formatPrice(estimatedLineTotal)} ${t.currency}`
-                : t.unavailableBtn}
+              {!item.inStock
+                ? t.unavailableBtn
+                : remainingAddable <= 0
+                  ? t.stockLimitToast.replace('{max}', String(maxSkuCap))
+                  : `${t.addBtn} · ${formatPrice(estimatedLineTotal)} ${t.currency}`}
             </button>
           </div>
         </form>

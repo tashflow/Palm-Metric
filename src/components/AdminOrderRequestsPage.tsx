@@ -104,7 +104,6 @@ function getStatusBadgeStyle(status: OrderRequestStatus): {
         labelAr: 'تم التحقق',
       };
     case 'order_created':
-    case 'approved':
       return {
         bg: 'bg-[#1A3C2F] border border-[#C9A227]/70',
         text: 'text-[#C9A227]',
@@ -118,13 +117,13 @@ function getStatusBadgeStyle(status: OrderRequestStatus): {
         labelEn: 'Rejected',
         labelAr: 'مرفوض',
       };
-    case 'cancelled':
+    case 'unknown':
     default:
       return {
-        bg: 'bg-[#E5E0D5] border border-[#546E61]/30',
-        text: 'text-[#546E61]',
-        labelEn: 'Cancelled',
-        labelAr: 'ملغي',
+        bg: 'bg-[#FEF0C7] border border-[#B54708]/45',
+        text: 'text-[#B54708]',
+        labelEn: 'Unsupported Status',
+        labelAr: 'حالة غير مدعومة',
       };
   }
 }
@@ -194,19 +193,8 @@ export function AdminOrderRequestsPage({
       },
     );
 
-    const unsubAudit = subscribeOrderRequestAuditLogs(
-      (entries) => {
-        setAuditLogs(entries);
-      },
-      () => {
-        // Non-blocking audit listener warning handled quietly if permissions lag
-      },
-      120,
-    );
-
     return () => {
       unsubRequests();
-      unsubAudit();
     };
   }, [authorized]);
 
@@ -224,7 +212,7 @@ export function AdminOrderRequestsPage({
       else if (req.status === 'reviewing') out.reviewing += 1;
       else if (req.status === 'verified') out.verified += 1;
       else if (req.status === 'rejected') out.rejected += 1;
-      else if (req.status === 'order_created' || req.status === 'approved') {
+      else if (req.status === 'order_created') {
         out.order_created += 1;
       }
     }
@@ -235,7 +223,7 @@ export function AdminOrderRequestsPage({
     const cleanQ = searchQuery.trim().toLowerCase();
     const list = requests.filter((req) => {
       if (activeTab === 'order_created') {
-        if (req.status !== 'order_created' && req.status !== 'approved') return false;
+        if (req.status !== 'order_created') return false;
       } else if (activeTab !== 'all' && req.status !== activeTab) {
         return false;
       }
@@ -313,6 +301,28 @@ export function AdminOrderRequestsPage({
     void refreshLiveVerification(selectedRequest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authorized, selectedRequest?.requestId, selectedRequest?.updatedAtMs]);
+
+  useEffect(() => {
+    if (!authorized || !selectedRequest?.requestId) {
+      setAuditLogs([]);
+      return;
+    }
+
+    const unsubAudit = subscribeOrderRequestAuditLogs(
+      selectedRequest.requestId,
+      (entries) => {
+        setAuditLogs(entries);
+      },
+      () => {
+        // Non-blocking nested audit listener warning handled quietly if permissions lag
+      },
+      120,
+    );
+
+    return () => {
+      unsubAudit();
+    };
+  }, [authorized, selectedRequest?.requestId]);
 
   const selectedRequestAudit = useMemo(() => {
     if (!selectedRequest) return [];
@@ -468,14 +478,13 @@ export function AdminOrderRequestsPage({
   ];
 
   const isSelectedPromoted = Boolean(
-    selectedRequest &&
-      (selectedRequest.status === 'order_created' || selectedRequest.status === 'approved'),
+    selectedRequest && selectedRequest.status === 'order_created',
   );
   const isSelectedTerminal = Boolean(
     selectedRequest &&
       (isSelectedPromoted ||
         selectedRequest.status === 'rejected' ||
-        selectedRequest.status === 'cancelled'),
+        selectedRequest.status === 'unknown'),
   );
 
   const displayBreakdown =
@@ -708,6 +717,28 @@ export function AdminOrderRequestsPage({
                   {selectedRequest.status === 'rejected' && selectedRequest.rejectionReason && (
                     <div className="mt-3 rounded-xl bg-[#FEE4E2] px-3.5 py-2.5 text-xs font-bold text-[#912018]">
                       {selectedRequest.rejectionReason}
+                    </div>
+                  )}
+
+                  {selectedRequest.status === 'unknown' && (
+                    <div
+                      role="alert"
+                      className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#B54708]/40 bg-[#FEF0C7] px-3.5 py-2.5 text-xs font-bold text-[#B54708]"
+                    >
+                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <div>
+                        <p>
+                          {lang === 'ar'
+                            ? 'يحتوي هذا الطلب على حالة غير مدعومة أو مفقودة. تم تعطيل جميع إجراءات المراجعة والترقية والرفض لحماية سلامة البيانات.'
+                            : 'This order request has an unsupported or missing status. All review, verification, promotion, and rejection actions are disabled for safety.'}
+                        </p>
+                        {selectedRequest.rawStatus && (
+                          <p className="mt-1 font-en text-[11px] opacity-90">
+                            {lang === 'ar' ? 'الحالة المسجلة:' : 'Recorded status:'}{' '}
+                            {selectedRequest.rawStatus}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
 

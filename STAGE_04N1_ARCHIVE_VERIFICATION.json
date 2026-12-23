@@ -1,0 +1,14 @@
+{
+  "customer": {
+    "filename": "palm-metric-stage04n1-customer.zip",
+    "fileCount": 125,
+    "sizeBytes": 28124612,
+    "sha256": "f758ca6aa43945aadafef6f8517703e07cb6cd349a365f41e2f251932a815f74"
+  },
+  "admin": {
+    "filename": "palm-metric-stage04n1-admin.zip",
+    "fileCount": 63,
+    "sizeBytes": 1847487,
+    "sha256": "8f2acbe38e7798206209c74aca983dc058cf8566e24a430282722e42d785ed9a"
+  }
+}

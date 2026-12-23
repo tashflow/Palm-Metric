@@ -52,42 +52,61 @@ export function hasCachedRequiredCustomization(productId: string): boolean {
   return cached.config.groups.some((g) => g.enabled && g.required);
 }
 
+export interface CustomizationDocSnapshotLike {
+  exists: () => boolean;
+  data: () => Record<string, unknown> | undefined;
+}
+
+export interface CustomizationSyncAdapter {
+  getDoc?: (productId: string) => Promise<CustomizationDocSnapshotLike>;
+  onSnapshot?: (
+    productId: string,
+    onNext: (snapshot: CustomizationDocSnapshotLike) => void,
+    onError: (error: unknown) => void,
+  ) => () => void;
+  nowMs?: () => number;
+}
+
 export async function fetchProductCustomizationOnce(
   productId: string,
+  adapter?: CustomizationSyncAdapter,
 ): Promise<CustomizationCacheEntry> {
+  const now = () => (adapter?.nowMs ? adapter.nowMs() : Date.now());
   const cleanId = productId.trim();
   if (!cleanId) {
-    return { config: null, status: 'none', fetchedAtMs: Date.now() };
+    return { config: null, status: 'none', fetchedAtMs: now() };
   }
 
   const cached = configMemoryCache.get(cleanId);
-  if (cached && Date.now() - cached.fetchedAtMs < 60_000) {
+  if (cached && now() - cached.fetchedAtMs < 60_000) {
     return cached;
   }
 
-  const inflight = pendingGets.get(cleanId);
+  const inflight = !adapter ? pendingGets.get(cleanId) : undefined;
   if (inflight) return inflight;
 
   const task = (async (): Promise<CustomizationCacheEntry> => {
     try {
-      const snap = await getDoc(doc(db, 'productCustomizations', cleanId));
+      const snap: CustomizationDocSnapshotLike = adapter?.getDoc
+        ? await adapter.getDoc(cleanId)
+        : await getDoc(doc(db, 'productCustomizations', cleanId));
       if (!snap.exists()) {
         const entry: CustomizationCacheEntry = {
           config: null,
           status: 'none',
-          fetchedAtMs: Date.now(),
+          fetchedAtMs: now(),
         };
         configMemoryCache.set(cleanId, entry);
         return entry;
       }
 
-      const data = snap.data();
+      const data = snap.data() ?? {};
       const updatedAtMs = extractUpdatedAtMs(data.updatedAt);
       const parsed = normalizeCustomizationConfig(cleanId, data, updatedAtMs);
       const entry: CustomizationCacheEntry = {
         config: parsed,
         status: parsed ? 'ready' : 'none',
-        fetchedAtMs: Date.now(),
+        fetchedAtMs: now(),
       };
       configMemoryCache.set(cleanId, entry);
       return entry;
@@ -96,24 +115,30 @@ export async function fetchProductCustomizationOnce(
       return {
         config: null,
         status: 'unavailable',
-        fetchedAtMs: Date.now(),
+        fetchedAtMs: now(),
       };
     } finally {
-      pendingGets.delete(cleanId);
+      if (!adapter) {
+        pendingGets.delete(cleanId);
+      }
     }
   })();
 
-  pendingGets.set(cleanId, task);
+  if (!adapter) {
+    pendingGets.set(cleanId, task);
+  }
   return task;
 }
 
 export function subscribeProductCustomization(
   productId: string,
   onUpdate: (entry: CustomizationCacheEntry) => void,
+  adapter?: CustomizationSyncAdapter,
 ): () => void {
+  const now = () => (adapter?.nowMs ? adapter.nowMs() : Date.now());
   const cleanId = productId.trim();
   if (!cleanId) {
-    onUpdate({ config: null, status: 'none', fetchedAtMs: Date.now() });
+    onUpdate({ config: null, status: 'none', fetchedAtMs: now() });
     return () => {};
   }
 
@@ -122,42 +147,47 @@ export function subscribeProductCustomization(
     onUpdate(cached);
   }
 
-  const docRef = doc(db, 'productCustomizations', cleanId);
-  return onSnapshot(
-    docRef,
-    (snapshot) => {
-      if (!snapshot.exists()) {
-        const entry: CustomizationCacheEntry = {
-          config: null,
-          status: 'none',
-          fetchedAtMs: Date.now(),
-        };
-        configMemoryCache.set(cleanId, entry);
-        onUpdate(entry);
-        return;
-      }
-
-      const data = snapshot.data();
-      const updatedAtMs = extractUpdatedAtMs(data.updatedAt);
-      const parsed = normalizeCustomizationConfig(cleanId, data, updatedAtMs);
+  const handleSnapshot = (snapshot: CustomizationDocSnapshotLike) => {
+    if (!snapshot.exists()) {
       const entry: CustomizationCacheEntry = {
-        config: parsed,
-        status: parsed ? 'ready' : 'none',
-        fetchedAtMs: Date.now(),
+        config: null,
+        status: 'none',
+        fetchedAtMs: now(),
       };
       configMemoryCache.set(cleanId, entry);
       onUpdate(entry);
-    },
-    (error) => {
-      console.warn(
-        `Real-time customization listener unavailable for productCustomizations/${cleanId}:`,
-        error,
-      );
-      onUpdate({
-        config: cached?.config ?? null,
-        status: cached?.config ? cached.status : 'unavailable',
-        fetchedAtMs: Date.now(),
-      });
-    },
-  );
+      return;
+    }
+
+    const data = snapshot.data() ?? {};
+    const updatedAtMs = extractUpdatedAtMs(data.updatedAt);
+    const parsed = normalizeCustomizationConfig(cleanId, data, updatedAtMs);
+    const entry: CustomizationCacheEntry = {
+      config: parsed,
+      status: parsed ? 'ready' : 'none',
+      fetchedAtMs: now(),
+    };
+    configMemoryCache.set(cleanId, entry);
+    onUpdate(entry);
+  };
+
+  const handleError = (error: unknown) => {
+    console.warn(
+      `Real-time customization listener unavailable for productCustomizations/${cleanId}:`,
+      error,
+    );
+    const latestCached = configMemoryCache.get(cleanId) ?? cached;
+    onUpdate({
+      config: latestCached?.config ?? null,
+      status: latestCached?.config ? latestCached.status : 'unavailable',
+      fetchedAtMs: now(),
+    });
+  };
+
+  if (adapter?.onSnapshot) {
+    return adapter.onSnapshot(cleanId, handleSnapshot, handleError);
+  }
+
+  const docRef = doc(db, 'productCustomizations', cleanId);
+  return onSnapshot(docRef, handleSnapshot, handleError);
 }

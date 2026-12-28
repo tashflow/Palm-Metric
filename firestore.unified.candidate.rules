@@ -91,9 +91,26 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      // Both helpers check request.auth before accessing token claims.
-      // Directory-admin lookup is guarded by exists() to avoid null .data evaluation.
-      return isVerifiedAdminToken() || isDirectoryAdmin();
+      // Validate the auth context once, then evaluate the allowlist or enabled directory record.
+      return request.auth == null
+        ? false
+        : isEmailVerifiedToken() && (
+            request.auth.uid in ['jPgFPc8KbsXaPrdkyrbCQSFDMOP2', '39H76y4E55g5yX2uY0lE5bQ3a393']
+            || (
+              'email' in request.auth.token
+              && request.auth.token.email is string
+              && request.auth.token.email.lower() in [
+                'tashflow26@gmail.com',
+                'palmmetric1@gmail.com',
+                'palmmatric1@gmail.com',
+                'tashfilartwork@gmail.com'
+              ]
+            )
+            || (
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+              && isDirectoryAdminDoc(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
+            )
+          );
     }
 
     // ============================================================================

@@ -1,6 +1,14 @@
 name: Firestore Rules Emulator QA (Candidate Only)
 
 on:
+  push:
+    branches:
+      - fix/stage04o-mobile-and-rules-2026-12-28
+    paths:
+      - 'firestore.unified.candidate.rules'
+      - 'scripts/stage04o50.rules.emulator.test.mjs'
+      - 'firebase.emulator.qa.json'
+      - '.github/workflows/firestore-rules-qa.yml'
   workflow_dispatch:
 
 permissions:
@@ -19,8 +27,8 @@ jobs:
       QA_PROJECT_ID: demo-palm-metric-qa
       QA_TOOLS_DIR: /tmp/palm-rules-qa-tools
       QA_REPORT_PATH: qa-artifacts/emulator-qa-report.json
-      EXPECTED_RULES_SHA256: 041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb
-      EXPECTED_RULES_BYTES: "54448"
+      EXPECTED_RULES_SHA256: b1bd870f1d2b4ae9469469712542a05f298550f847340c5c2bb1fafd854f6a98
+      EXPECTED_RULES_BYTES: "54384"
 
     steps:
       - name: Checkout repository
@@ -32,10 +40,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Verify Candidate Rules Baseline Integrity
         shell: bash

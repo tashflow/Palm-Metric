@@ -248,13 +248,13 @@ async function main() {
     const dbIdx = src.indexOf('export const db = getFirestore(app);');
     const authIdx = src.indexOf('export const auth = getAuth(app);');
     const storageIdx = src.indexOf('export const storage = getStorage(app);');
-    const fnIdx = src.indexOf('export const functions = getFunctions(app, functionsRegion);');
 
     assert(initIdx > 0, 'initializeVerifiedFirebaseApp call present');
     assert(dbIdx > initIdx, 'getFirestore(app) runs after identity check');
     assert(authIdx > initIdx, 'getAuth(app) runs after identity check');
     assert(storageIdx > initIdx, 'getStorage(app) runs after identity check');
-    assert(fnIdx > initIdx, 'getFunctions(app, ...) runs after identity check');
+    assert(!src.includes('firebase/functions'), 'Spark customer app has no Firebase Functions SDK import');
+    assert(!src.includes('getFunctions('), 'Spark customer app does not initialize Cloud Functions');
     assert(
       !/getFirestore\s*\(\s*app\s*,/.test(src),
       'getFirestore must not pass a named database ID override',

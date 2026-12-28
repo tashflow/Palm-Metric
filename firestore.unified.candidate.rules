@@ -91,6 +91,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
+      // Both helpers check request.auth before accessing token claims.
+      // Directory-admin lookup is guarded by exists() to avoid null .data evaluation.
       return isVerifiedAdminToken() || isDirectoryAdmin();
     }
 
@@ -465,7 +467,8 @@ service cloud.firestore {
     }
 
     function isValidOrderRequestAdminUpdate(requestId, data, prev) {
-      return data.diff(prev).affectedKeys().hasOnly([
+      let changed = data.diff(prev).affectedKeys();
+      return changed.hasOnly([
           'status', 'reviewStatus',
           'reviewedBy', 'reviewedByEmail', 'reviewedAt',
           'verifiedTotalSar', 'verifiedPricing', 'verifiedItems', 'verifiedBy', 'verifiedByEmail', 'verifiedAt',
@@ -478,8 +481,8 @@ service cloud.firestore {
         && (!('reviewedBy' in data) || ('reviewedBy' in prev && data.reviewedBy == prev.reviewedBy && data.reviewedAt == prev.reviewedAt) || (data.reviewedBy == request.auth.uid && data.reviewedAt == request.time))
         && (!('verifiedBy' in data) || ('verifiedBy' in prev && data.verifiedBy == prev.verifiedBy && data.verifiedAt == prev.verifiedAt) || (data.verifiedBy == request.auth.uid && data.verifiedAt == request.time))
         && ((!('auditTrail' in data) && !('auditTrail' in prev)) || ('auditTrail' in prev && 'auditTrail' in data && data.auditTrail == prev.auditTrail) || areValidAuditTrailUpdate(data, prev, requestId))
-        && (!('verifiedItems' in data) || ('verifiedItems' in prev && data.verifiedItems == prev.verifiedItems) || areValidVerifiedOrderItems(data.verifiedItems))
-        && (!('verifiedPricing' in data) || (('verifiedPricing' in prev && data.verifiedPricing == prev.verifiedPricing) || isValidVerifiedPricing(data.verifiedPricing)))
+        && (!changed.hasAny(['verifiedItems']) || areValidVerifiedOrderItems(data.verifiedItems))
+        && (!changed.hasAny(['verifiedPricing']) || isValidVerifiedPricing(data.verifiedPricing))
         && (
           (
             data.status == 'reviewing' && data.reviewStatus == 'in_review'
@@ -520,9 +523,8 @@ service cloud.firestore {
       let img = item.get('imageUrl', '');
       return item.keys().hasOnly(allowedKeys)
         && item.itemId == vi.itemId
-        && item.price == vi.price && item.price >= 0
-        && item.quantity == vi.quantity && item.quantity is int && string(item.quantity).matches('^([1-9]|[1-4][0-9]|50)$')
-        && !img.matches('(?is)^\\s*data:.*|^.{1000}.{1000}.{49}.*')
+        && item.price == vi.price
+        && item.quantity == vi.quantity
         && item.get('basePrice', -1) == vi.get('basePrice', -1)
         && item.get('customizationTotal', -1) == vi.get('customizationTotal', -1)
         && item.get('selectedCustomizations', []) == vi.get('selectedCustomizations', [])
@@ -1004,8 +1006,7 @@ service cloud.firestore {
 
     // 17. /inventoryReconciliations/{orderId}
     match /inventoryReconciliations/{orderId} {
-      allow get: if isValidId(orderId) && isAdmin();
-      allow list: if isAdmin();
+      allow get, list: if isValidId(orderId) && isAdmin();
       allow create: if isValidId(orderId)
         && isAdmin()
         && !exists(/databases/$(database)/documents/inventoryReconciliations/$(orderId))
@@ -1026,3 +1027,5 @@ service cloud.firestore {
     }
   }
 }
+
+// CI trigger marker: isolated candidate Rules QA only; no Production deployment.

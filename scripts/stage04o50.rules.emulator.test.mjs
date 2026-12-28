@@ -4,8 +4,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const EXPECTED_RULES_FILE = 'firestore.unified.candidate.rules';
-const EXPECTED_RULES_SHA256 = '4c8f2251517db4f8e5930b01a1909a6ef3575cfec67dd5ed25fd1d0de25ffda9';
-const EXPECTED_RULES_BYTES = 57765;
+const EXPECTED_RULES_SHA256 = '4f8e1a9a52b750139752062eef2c34aee546fd552e04b6bd7a7ae93a8e49fb3e';
+const EXPECTED_RULES_BYTES = 59932;
 const EMULATOR_HOST = '127.0.0.1';
 const EMULATOR_PORT = 8089;
 const DISPOSABLE_PROJECT_ID = process.env.QA_PROJECT_ID || 'demo-palm-metric-qa';

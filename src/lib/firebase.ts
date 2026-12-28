@@ -24,7 +24,6 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
 import { getDownloadURL, getStorage, ref } from 'firebase/storage';
 
 export const EXPECTED_FIREBASE_PROJECT_ID = 'palm-metric-app' as const;
@@ -98,9 +97,6 @@ export const activeFirestoreDatabaseId = EXPECTED_FIRESTORE_DATABASE_ID;
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
-const functionsRegion =
-  import.meta.env?.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1';
-export const functions = getFunctions(app, functionsRegion);
 
 export enum OperationType {
   CREATE = 'create',

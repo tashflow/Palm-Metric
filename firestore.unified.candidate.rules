@@ -330,18 +330,14 @@ service cloud.firestore {
 
     // Order Requests (all items [0..4] validated with strict nested key enforcement; allowedKeys built once to preserve CEL budget)
     function isValidOrderRequestItem(item, allowedKeys) {
-      let hasItem = 'itemId' in item;
-      let hasProd = 'productId' in item;
-      let sp = item.get('specialInstructions', '');
-      let sc = item.get('selectedCustomizations', []);
       return item is map
-        && (hasItem || hasProd)
+        && (('itemId' in item) || ('productId' in item))
         && item.keys().hasOnly(allowedKeys)
-        && (hasItem ? (isValidId(item.itemId) && (!hasProd || item.productId == item.itemId)) : isValidId(item.productId))
-        && item.quantity is int && item.quantity >= 1 && item.quantity <= 50
-        && sp is string && sp.size() <= 160
-        && sc is list && sc.size() <= 8
-        && (!('selectedByGroup' in item) || isValidSelectedByGroup(item.selectedByGroup, item.selectedByGroup.keys()));
+        && (('itemId' in item) ? (isValidId(item.itemId) && (!('productId' in item) || item.productId == item.itemId)) : isValidId(item.productId))
+        && ('quantity' in item) && item.quantity is int && item.quantity >= 1 && item.quantity <= 50
+        && item.get('specialInstructions', '') is string && item.get('specialInstructions', '').size() <= 160
+        && item.get('selectedCustomizations', []) is list && item.get('selectedCustomizations', []).size() <= 8
+        && (!('selectedByGroup' in item) || (item.selectedByGroup is map && isValidSelectedByGroup(item.selectedByGroup, item.selectedByGroup.keys())));
     }
 
     function areValidOrderRequestItems(items) {
@@ -410,10 +406,12 @@ service cloud.firestore {
     }
 
     function isValidVerifiedOrderItem(item, allowedKeys) {
-      return item.keys().hasOnly(allowedKeys)
-        && item.itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
+      return item is map
+        && item.keys().hasAll(['itemId', 'price', 'quantity', 'inStockVerified'])
+        && item.keys().hasOnly(allowedKeys)
+        && item.itemId is string && item.itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
         && item.inStockVerified is bool
-        && item.price >= 0
+        && item.price is number && item.price >= 0
         && item.quantity is int && string(item.quantity).matches('^([1-9]|[1-4][0-9]|50)$')
         && !item.get('imageUrl', '').matches('(?is)^\\s*data:.*|^.{1000}.{1000}.{49}.*');
     }
@@ -447,11 +445,11 @@ service cloud.firestore {
     }
 
     function areValidAuditTrailUpdate(data, prev, docRequestId) {
-      let trail = data.auditTrail;
+      let trail = data.get('auditTrail', []);
       let prevLen = ('auditTrail' in prev && prev.auditTrail is list) ? prev.auditTrail.size() : 0;
-      let sz = trail.size();
+      let sz = trail is list ? trail.size() : -1;
       let added = sz - prevLen;
-      return trail is list && sz <= 25 && added >= 0 && added <= 3
+      return trail is list && sz >= 0 && sz <= 25 && added >= 0 && added <= 3
         && (prevLen == 0 || trail[0:prevLen] == prev.auditTrail)
         && (added == 0 || (
           isValidAuditTrailEntry(trail[sz - 1], docRequestId)
@@ -580,6 +578,9 @@ service cloud.firestore {
         && data.approvedAt == request.time
         && data.createdAt == request.time
         && data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))
+        && existsAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))
+        && existsAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber))
         && isPrePromotionRequestValid(get(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data, data.customerUid)
         && isPostPromotionRequestValid(getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data, orderId, data)
         && isPostPromotionOrderNumValid(getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data, orderId, data.sourceRequestId);
@@ -598,6 +599,7 @@ service cloud.firestore {
         && isValidId(data.requestId)
         && data.customerUid is string
         && data.createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(data.orderId))
         && isValidClaimedOrderDoc(
           getAfter(/databases/$(database)/documents/orders/$(data.orderId)).data,
           data.requestId,
@@ -806,6 +808,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(itemId)
+        && resource != null
         && isAdmin()
         && isValidMenuItem(incoming())
         && incoming().createdAt == existing().createdAt
@@ -869,13 +872,13 @@ service cloud.firestore {
     // 6. /orderRequests/{requestId}
     match /orderRequests/{requestId} {
       allow get: if isValidId(requestId) && isSignedIn() && (
-        isAdmin() || ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        isAdmin() || (resource != null && 'customerUid' in existing() && existing().customerUid == request.auth.uid)
       );
       allow list: if isSignedIn() && (
-        isAdmin() || ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)
+        isAdmin() || (resource != null && 'customerUid' in resource.data && resource.data.customerUid == request.auth.uid)
       );
       allow create: if isValidId(requestId) && isSignedIn() && isValidOrderRequestCreate(incoming(), requestId);
-      allow update: if isValidId(requestId) && isAdmin() && isValidOrderRequestAdminUpdate(requestId, incoming(), existing());
+      allow update: if isValidId(requestId) && resource != null && isAdmin() && isValidOrderRequestAdminUpdate(requestId, incoming(), existing());
       allow delete: if false;
 
       // 7. /orderRequests/{requestId}/auditLogs/{logId}
@@ -897,13 +900,13 @@ service cloud.firestore {
     // 9. /orders/{orderId}
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isSignedIn() && (
-        isAdmin() || ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+        isAdmin() || (resource != null && 'customerUid' in existing() && existing().customerUid == request.auth.uid)
       );
       allow list: if isSignedIn() && (
-        isAdmin() || ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid)
+        isAdmin() || (resource != null && 'customerUid' in resource.data && resource.data.customerUid == request.auth.uid)
       );
       allow create: if isValidId(orderId) && isAdmin() && isValidPromotedOrderCreate(orderId, incoming());
-      allow update: if isValidId(orderId) && isAdmin() && isValidOrderUpdate(incoming()) && (
+      allow update: if isValidId(orderId) && resource != null && isAdmin() && isValidOrderUpdate(incoming()) && (
         (
           incoming().status != 'Cancelled'
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -1016,6 +1019,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/orders/$(orderId))
         && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'Cancelled';
       allow update: if isValidId(orderId)
+        && resource != null
         && isAdmin()
         && existing().status == 'inventory_reconciliation_pending'
         && isValidInventoryReconciliation(incoming(), orderId)

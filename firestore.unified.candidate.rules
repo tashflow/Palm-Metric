@@ -482,74 +482,52 @@ service cloud.firestore {
     }
 
     function isValidOrderRequestAdminUpdateAfterTransition(requestId, data, prev) {
-      return data.keys().hasOnly([
-          'requestId', 'requestReference', 'customerUid', 'customerName', 'customerContact',
-          'orderType', 'pickupType', 'pickupWindow', 'currency', 'lang', 'orderNote', 'notes', 'notesTruncated', 'items',
-          'status', 'reviewStatus', 'requestSource', 'sourceApp', 'clientEstimatedTotal',
-          'idempotencyKey', 'payloadHash', 'createdAt', 'updatedAt',
+      let changed = data.diff(prev).affectedKeys();
+      return changed.hasOnly([
+          'status', 'reviewStatus',
           'reviewedBy', 'reviewedByEmail', 'reviewedAt',
           'verifiedTotalSar', 'verifiedPricing', 'verifiedItems', 'verifiedBy', 'verifiedByEmail', 'verifiedAt',
           'approvedOrderId', 'approvedOrderNumber', 'approvedBy', 'approvedByEmail', 'approvedAt',
-          'rejectedBy', 'rejectedByEmail', 'rejectedAt', 'rejectionReason', 'auditTrail'
+          'rejectedBy', 'rejectedByEmail', 'rejectedAt', 'rejectionReason',
+          'auditTrail', 'updatedAt'
         ])
-        && data.keys().hasAll(prev.keys())
         && data.updatedAt == request.time
-        && data.get('requestId', null) == prev.get('requestId', null)
-        && data.get('requestReference', null) == prev.get('requestReference', null)
-        && data.get('customerUid', null) == prev.get('customerUid', null)
-        && data.get('customerName', null) == prev.get('customerName', null)
-        && data.get('customerContact', null) == prev.get('customerContact', null)
-        && data.get('orderType', null) == prev.get('orderType', null)
-        && data.get('pickupType', null) == prev.get('pickupType', null)
-        && data.get('pickupWindow', null) == prev.get('pickupWindow', null)
-        && data.get('currency', null) == prev.get('currency', null)
-        && data.get('lang', null) == prev.get('lang', null)
-        && data.get('orderNote', null) == prev.get('orderNote', null)
-        && data.get('notes', null) == prev.get('notes', null)
-        && data.get('notesTruncated', null) == prev.get('notesTruncated', null)
-        && data.get('items', null) == prev.get('items', null)
-        && data.get('requestSource', null) == prev.get('requestSource', null)
-        && data.get('sourceApp', null) == prev.get('sourceApp', null)
-        && data.get('clientEstimatedTotal', null) == prev.get('clientEstimatedTotal', null)
-        && data.get('idempotencyKey', null) == prev.get('idempotencyKey', null)
-        && data.get('payloadHash', null) == prev.get('payloadHash', null)
-        && data.get('createdAt', null) == prev.get('createdAt', null)
-        && (data.status == 'verified' ? data.verifiedTotalSar == data.verifiedPricing.totalSar : data.get('verifiedTotalSar', null) == prev.get('verifiedTotalSar', null))
         && (!('reviewedBy' in data) || ('reviewedBy' in prev && data.reviewedBy == prev.reviewedBy && data.reviewedAt == prev.reviewedAt) || (data.reviewedBy == request.auth.uid && data.reviewedAt == request.time))
         && (!('verifiedBy' in data) || ('verifiedBy' in prev && data.verifiedBy == prev.verifiedBy && data.verifiedAt == prev.verifiedAt) || (data.verifiedBy == request.auth.uid && data.verifiedAt == request.time))
         && ((!('auditTrail' in data) && !('auditTrail' in prev)) || ('auditTrail' in prev && 'auditTrail' in data && data.auditTrail == prev.auditTrail) || areValidAuditTrailUpdate(data, prev, requestId))
+        && (!changed.hasAny(['verifiedItems']) || areValidVerifiedOrderItems(data.verifiedItems))
+        && (!changed.hasAny(['verifiedPricing']) || isValidVerifiedPricing(data.verifiedPricing))
         && (
-          data.status == 'verified'
-            ? ('verifiedItems' in data && areValidVerifiedOrderItems(data.verifiedItems) && isValidVerifiedPricing(data.verifiedPricing))
-            : (data.status == 'order_created'
-                ? (data.get('verifiedItems', null) == prev.get('verifiedItems', null) && data.get('verifiedPricing', null) == prev.get('verifiedPricing', null))
-                : (data.get('verifiedItems', null) == prev.get('verifiedItems', null) && data.get('verifiedPricing', null) == prev.get('verifiedPricing', null)))
-        )
-        && (
-          data.status == 'reviewing' && data.reviewStatus == 'in_review'
-          && data.reviewedBy == request.auth.uid && data.reviewedAt == request.time
-          && !('approvedOrderId' in data) && !('rejectedBy' in data)
-          || data.status == 'verified' && data.reviewStatus == 'verified'
-          && data.verifiedTotalSar == data.verifiedPricing.totalSar
-          && data.verifiedBy == request.auth.uid && data.verifiedAt == request.time
-          && !('approvedOrderId' in data) && !('rejectedBy' in data)
-          || data.status == 'rejected' && data.reviewStatus == 'rejected'
-          && data.rejectionReason is string && data.rejectionReason.size() >= 3 && data.rejectionReason.size() <= 300
-          && data.rejectedBy == request.auth.uid && data.rejectedAt == request.time
-          && !('approvedOrderId' in data)
-          || data.status == 'order_created' && data.reviewStatus == 'approved'
-          && data.approvedOrderId == 'ord_' + requestId
-          && data.approvedOrderNumber is string
-          && data.approvedBy == request.auth.uid && data.approvedAt == request.time
-          && 'verifiedItems' in data
-          && data.verifiedTotalSar == data.verifiedPricing.totalSar
-          && 'verifiedBy' in data && 'verifiedAt' in data
-          && !('rejectedBy' in data)
-          && isPromotedOrderDocValid(
-            getAfter(/databases/$(database)/documents/orders/$(data.approvedOrderId)).data,
-            requestId,
-            data.approvedOrderNumber,
-            data.verifiedPricing.totalSar
+          (
+            data.status == 'reviewing' && data.reviewStatus == 'in_review'
+            && data.reviewedBy == request.auth.uid && data.reviewedAt == request.time
+            && !('approvedOrderId' in data) && !('rejectedBy' in data)
+          ) || (
+            data.status == 'verified' && data.reviewStatus == 'verified'
+            && 'verifiedItems' in data
+            && data.verifiedTotalSar == data.verifiedPricing.totalSar
+            && data.verifiedBy == request.auth.uid && data.verifiedAt == request.time
+            && !('approvedOrderId' in data) && !('rejectedBy' in data)
+          ) || (
+            data.status == 'rejected' && data.reviewStatus == 'rejected'
+            && data.rejectionReason is string && data.rejectionReason.size() >= 3 && data.rejectionReason.size() <= 300
+            && data.rejectedBy == request.auth.uid && data.rejectedAt == request.time
+            && !('approvedOrderId' in data)
+          ) || (
+            data.status == 'order_created' && data.reviewStatus == 'approved'
+            && data.approvedOrderId == 'ord_' + requestId
+            && data.approvedOrderNumber is string
+            && data.approvedBy == request.auth.uid && data.approvedAt == request.time
+            && 'verifiedItems' in data
+            && data.verifiedTotalSar == data.verifiedPricing.totalSar
+            && 'verifiedBy' in data && 'verifiedAt' in data
+            && !('rejectedBy' in data)
+            && isPromotedOrderDocValid(
+              getAfter(/databases/$(database)/documents/orders/$(data.approvedOrderId)).data,
+              requestId,
+              data.approvedOrderNumber,
+              data.verifiedPricing.totalSar
+            )
           )
         );
     }

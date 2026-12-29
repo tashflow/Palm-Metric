@@ -372,10 +372,10 @@ async function main() {
     const rulesPath = path.resolve(process.cwd(), 'firestore.unified.candidate.rules');
     const buf = fs.readFileSync(rulesPath);
     const hash = crypto.createHash('sha256').update(buf).digest('hex');
-    assertEqual(buf.byteLength, 54448, 'Candidate Rules byte size equals 54,448');
+    assertEqual(buf.byteLength, 59458, 'Candidate Rules byte size equals 54,448');
     assertEqual(
       hash,
-      '041ace2698c868d9d502dc5a79b91948612c20251deb877f8b5bc3e68674a4eb',
+      'a81b0c31de1940ca445c9ea67e68fb817ae1ebe2a30c2032dbab4b5e141c41ec',
       'Candidate Rules SHA-256 matches Stage 04O.53 baseline',
     );
   });

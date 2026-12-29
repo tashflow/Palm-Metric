@@ -5,7 +5,7 @@
   "description": "Canonical schema, access-control, and status-lifecycle blueprint grounded directly in firestore.unified.candidate.rules (SHA-256 a81b0c31de1940ca445c9ea67e68fb817ae1ebe2a30c2032dbab4b5e141c41ec) and the verified Stage 04O.44B Customer/Admin shared contract. Legacy firebase-blueprint.json and firestore.spark.rules remain archived and unmodified.",
   "canonicalRules": {
     "file": "firestore.unified.candidate.rules",
-    "bytes": 59458,
+    "bytes": 59462,
     "sha256": "a81b0c31de1940ca445c9ea67e68fb817ae1ebe2a30c2032dbab4b5e141c41ec",
     "defaultRule": "match /{document=**} { allow read, write: if false; }",
     "matchBlockCount": 18,

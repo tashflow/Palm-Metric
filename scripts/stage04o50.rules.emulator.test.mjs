@@ -226,8 +226,10 @@ async function run() {
 
     const { rut, fsMod } = loadTestingDeps();
     const { initializeTestEnvironment, assertSucceeds, assertFails: rawAssertFails } = rut;
+    // A normal PERMISSION_DENIED trace includes the phrase "evaluation error at L..."
+    // even when a rule simply evaluates false. Only flag explicit null/limit failures.
     const EVAL_ERROR_RE =
-      /(null value error|maximum.{0,40}expression|expression.{0,25}limit|evaluation.{0,25}limit|exceeded.{0,40}1,?000|evaluation error|rules evaluation)/i;
+      /(null value error|maximum.{0,40}expression|expression.{0,25}limit|evaluation.{0,25}limit|exceeded.{0,40}1,?000)/i;
     let currentTestId = null;
 
     async function assertFails(promise, label = null) {

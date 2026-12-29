@@ -27,8 +27,8 @@ jobs:
       QA_PROJECT_ID: demo-palm-metric-qa
       QA_TOOLS_DIR: /tmp/palm-rules-qa-tools
       QA_REPORT_PATH: qa-artifacts/emulator-qa-report.json
-      EXPECTED_RULES_SHA256: 4f8e1a9a52b750139752062eef2c34aee546fd552e04b6bd7a7ae93a8e49fb3e
-      EXPECTED_RULES_BYTES: "59932"
+      EXPECTED_RULES_SHA256: a81b0c31de1940ca445c9ea67e68fb817ae1ebe2a30c2032dbab4b5e141c41ec
+      EXPECTED_RULES_BYTES: "59458"
 
     steps:
       - name: Checkout repository

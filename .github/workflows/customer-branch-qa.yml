@@ -1,0 +1,52 @@
+name: Customer Branch QA
+
+on:
+  push:
+    branches:
+      - fix/stage04o-mobile-and-rules-2026-12-28
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'firestore.unified.candidate.rules'
+      - 'firebase.emulator.qa.json'
+      - '.github/workflows/customer-branch-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: customer-branch-qa
+  cancel-in-progress: false
+
+jobs:
+  customer-build-and-contract-tests:
+    name: Customer TypeScript, Build and Contract Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript validation
+        run: bun run lint
+
+      - name: Customer production build
+        run: bun run build
+
+      - name: Run Customer contract and regression tests
+        run: bunx tsx --test scripts/*.test.ts

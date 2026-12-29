@@ -152,39 +152,13 @@ service cloud.firestore {
 
     function isValidMenuStockUpdate(data, prev) {
       let changed = data.diff(prev).affectedKeys();
-      return (
-          changed.hasOnly(['stockQuantity', 'stockCount', 'updatedAt'])
-          && data.updatedAt == request.time
-          && data.stockQuantity is int
-          && data.stockCount is int
-          && data.stockQuantity == data.stockCount
-          && data.stockQuantity >= 0 && data.stockQuantity <= 100000
-          && (data.stockQuantity > 0 || data.inStock == false)
-        )
-        || (
-          changed.hasOnly([
-            'inStock', 'isAvailable', 'available', 'outOfStock',
-            'stockStatus', 'stockQuantity', 'stockCount', 'updatedAt'
-          ])
-          && data.createdAt == prev.createdAt
-          && data.updatedAt == request.time
-          && data.inStock is bool
-          && (!('isAvailable' in data) || (data.isAvailable is bool && data.isAvailable == data.inStock))
-          && (!('available' in data) || (data.available is bool && data.available == data.inStock))
-          && (!('outOfStock' in data) || (data.outOfStock is bool && data.outOfStock != data.inStock))
-          && (!('stockQuantity' in data) || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000))
-          && (!('stockQuantity' in data) || data.stockQuantity > 0 || data.inStock == false)
-          && (!('stockCount' in data) || (data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 100000))
-          && (!('stockCount' in data) || data.stockCount > 0 || data.inStock == false)
-          && (!('stockQuantity' in data) || !('stockCount' in data) || data.stockQuantity == data.stockCount)
-          && (!('stockStatus' in data) || (
-            data.stockStatus is string
-            && data.stockStatus.size() <= 40
-            && data.stockStatus.lower() in ['in_stock', 'instock', 'available', 'out_of_stock', 'outofstock', 'unavailable', 'sold_out', 'soldout', 'disabled']
-            && (!(data.stockStatus.lower() in ['out_of_stock', 'outofstock', 'unavailable', 'sold_out', 'soldout', 'disabled']) || data.inStock == false)
-            && (!(data.stockStatus.lower() in ['in_stock', 'instock', 'available']) || data.inStock == true)
-          ))
-        );
+      return changed.hasOnly(['stockQuantity', 'stockCount', 'updatedAt'])
+        && data.updatedAt == request.time
+        && data.stockQuantity is int
+        && data.stockCount is int
+        && data.stockQuantity == data.stockCount
+        && data.stockQuantity >= 0 && data.stockQuantity <= 100000
+        && (data.stockQuantity > 0 || data.inStock == false);
     }
     function isValidCategory(data) {
       return data.keys().hasAll(['key', 'nameEn', 'nameAr', 'sortOrder', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'])
@@ -865,8 +839,9 @@ service cloud.firestore {
         && resource != null
         && isAdmin()
         && (
-          isValidMenuStockUpdate(incoming(), existing())
-          || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['stockQuantity', 'stockCount', 'updatedAt'])
+          ? isValidMenuStockUpdate(incoming(), existing())
+          : (
             isValidMenuItem(incoming())
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
@@ -1096,7 +1071,8 @@ service cloud.firestore {
 
     // 17. /inventoryReconciliations/{orderId}
     match /inventoryReconciliations/{orderId} {
-      allow get, list: if isValidId(orderId) && isAdmin();
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(orderId)
         && isAdmin()
         && !exists(/databases/$(database)/documents/inventoryReconciliations/$(orderId))

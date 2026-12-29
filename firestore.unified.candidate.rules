@@ -150,6 +150,42 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMenuStockUpdate(data, prev) {
+      let changed = data.diff(prev).affectedKeys();
+      return (
+          changed.hasOnly(['stockQuantity', 'stockCount', 'updatedAt'])
+          && data.updatedAt == request.time
+          && data.stockQuantity is int
+          && data.stockCount is int
+          && data.stockQuantity == data.stockCount
+          && data.stockQuantity >= 0 && data.stockQuantity <= 100000
+          && (data.stockQuantity > 0 || data.inStock == false)
+        )
+        || (
+          changed.hasOnly([
+            'inStock', 'isAvailable', 'available', 'outOfStock',
+            'stockStatus', 'stockQuantity', 'stockCount', 'updatedAt'
+          ])
+          && data.createdAt == prev.createdAt
+          && data.updatedAt == request.time
+          && data.inStock is bool
+          && (!('isAvailable' in data) || (data.isAvailable is bool && data.isAvailable == data.inStock))
+          && (!('available' in data) || (data.available is bool && data.available == data.inStock))
+          && (!('outOfStock' in data) || (data.outOfStock is bool && data.outOfStock != data.inStock))
+          && (!('stockQuantity' in data) || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000))
+          && (!('stockQuantity' in data) || data.stockQuantity > 0 || data.inStock == false)
+          && (!('stockCount' in data) || (data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 100000))
+          && (!('stockCount' in data) || data.stockCount > 0 || data.inStock == false)
+          && (!('stockQuantity' in data) || !('stockCount' in data) || data.stockQuantity == data.stockCount)
+          && (!('stockStatus' in data) || (
+            data.stockStatus is string
+            && data.stockStatus.size() <= 40
+            && data.stockStatus.lower() in ['in_stock', 'instock', 'available', 'out_of_stock', 'outofstock', 'unavailable', 'sold_out', 'soldout', 'disabled']
+            && (!(data.stockStatus.lower() in ['out_of_stock', 'outofstock', 'unavailable', 'sold_out', 'soldout', 'disabled']) || data.inStock == false)
+            && (!(data.stockStatus.lower() in ['in_stock', 'instock', 'available']) || data.inStock == true)
+          ))
+        );
+    }
     function isValidCategory(data) {
       return data.keys().hasAll(['key', 'nameEn', 'nameAr', 'sortOrder', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['key', 'nameEn', 'nameAr', 'sortOrder', 'isActive', 'allowMilkOption', 'allowTemperature', 'createdAt', 'updatedAt'])
@@ -522,12 +558,7 @@ service cloud.firestore {
             && data.verifiedTotalSar == data.verifiedPricing.totalSar
             && 'verifiedBy' in data && 'verifiedAt' in data
             && !('rejectedBy' in data)
-            && isPromotedOrderDocValid(
-              getAfter(/databases/$(database)/documents/orders/$(data.approvedOrderId)).data,
-              requestId,
-              data.approvedOrderNumber,
-              data.verifiedPricing.totalSar
-            )
+            && existsAfter(/databases/$(database)/documents/orders/$(data.approvedOrderId))
           )
         );
     }
@@ -573,13 +604,18 @@ service cloud.firestore {
     function isPostPromotionRequestValid(reqAfterData, orderId, data) {
       return reqAfterData.status == 'order_created'
         && reqAfterData.approvedOrderId == orderId
+        && reqAfterData.approvedBy == request.auth.uid
+        && reqAfterData.approvedAt == request.time
+        && reqAfterData.customerUid == data.customerUid
         && data.orderNumber == reqAfterData.approvedOrderNumber
         && data.totalBill == reqAfterData.verifiedPricing.totalSar
         && areValidOrderLineItems(data.items, reqAfterData.verifiedItems);
     }
 
-    function isPostPromotionOrderNumValid(numAfterData, orderId, sourceReqId) {
-      return numAfterData.orderId == orderId && numAfterData.requestId == sourceReqId;
+    function isPostPromotionOrderNumValid(numAfterData, orderId, sourceReqId, customerUid) {
+      return numAfterData.orderId == orderId
+        && numAfterData.requestId == sourceReqId
+        && numAfterData.customerUid == customerUid;
     }
 
     function isValidPromotedOrderCreate(orderId, data) {
@@ -602,12 +638,8 @@ service cloud.firestore {
         && data.approvedAt == request.time
         && data.createdAt == request.time
         && data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))
-        && existsAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId))
-        && existsAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber))
-        && isPrePromotionRequestValid(get(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data, data.customerUid)
         && isPostPromotionRequestValid(getAfter(/databases/$(database)/documents/orderRequests/$(data.sourceRequestId)).data, orderId, data)
-        && isPostPromotionOrderNumValid(getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data, orderId, data.sourceRequestId);
+        && isPostPromotionOrderNumValid(getAfter(/databases/$(database)/documents/orderNumbers/$(data.orderNumber)).data, orderId, data.sourceRequestId, data.customerUid);
     }
 
     function isValidClaimedOrderDoc(ordData, requestId, orderNumber) {
@@ -621,14 +653,9 @@ service cloud.firestore {
         && data.orderNumber == orderNum && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 32
         && isValidId(data.orderId)
         && isValidId(data.requestId)
+        && data.orderId == 'ord_' + data.requestId
         && data.customerUid is string
-        && data.createdAt == request.time
-        && existsAfter(/databases/$(database)/documents/orders/$(data.orderId))
-        && isValidClaimedOrderDoc(
-          getAfter(/databases/$(database)/documents/orders/$(data.orderId)).data,
-          data.requestId,
-          orderNum
-        );
+        && data.createdAt == request.time;
     }
 
     function isAllowedOrderStatusTransition(prevStatus, nextStatus) {
@@ -835,19 +862,21 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(itemId)
-        ? (resource != null
-            ? (isAdmin()
-                ? (isValidMenuItem(incoming())
-                    && incoming().createdAt == existing().createdAt
-                    && incoming().updatedAt == request.time
-                    && incoming().diff(existing()).affectedKeys().hasOnly([
-                      'name', 'nameAr', 'category', 'price', 'description', 'descriptionAr',
-                      'inStock', 'isAvailable', 'available', 'outOfStock', 'stockStatus', 'stockQuantity', 'stockCount',
-                      'imageUrl', 'storagePath', 'allowMilkOption', 'coconutMilkPrice', 'allowTemperature', 'updatedAt'
-                    ]))
-                : false)
-            : false)
-        : false;
+        && resource != null
+        && isAdmin()
+        && (
+          isValidMenuStockUpdate(incoming(), existing())
+          || (
+            isValidMenuItem(incoming())
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'nameAr', 'category', 'price', 'description', 'descriptionAr',
+              'inStock', 'isAvailable', 'available', 'outOfStock', 'stockStatus', 'stockQuantity', 'stockCount',
+              'imageUrl', 'storagePath', 'allowMilkOption', 'coconutMilkPrice', 'allowTemperature', 'updatedAt'
+            ])
+          )
+        );
       allow delete: if isValidId(itemId) && isAdmin();
     }
 

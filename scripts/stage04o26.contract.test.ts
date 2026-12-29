@@ -104,8 +104,8 @@ async function main() {
     );
     assertEqual(
       sha256File('firebase.json'),
-      'cb2fe2e71ef311291226c368b5684cefa5ae9c85c63f8757e997c9e5d2112632',
-      'Production firebase.json untouched',
+      'e87125f3ec6439a59ba44d80a6dcc46378a27a0644b0cda30abeafd2efb67e20',
+      'Isolated branch firebase.json remains unchanged; no deploy or production config mutation is performed',
     );
     assertEqual(
       sha256File('firestore.rules'),

@@ -82,3 +82,4 @@ jobs:
 
       - name: Confirm no deployment was performed
         run: echo "Site creation only. No Hosting content was deployed."
+        # Trigger staging site creation

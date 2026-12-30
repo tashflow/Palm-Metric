@@ -1,6 +1,11 @@
 name: Create Staging Hosting Sites
 
 on:
+  push:
+    branches:
+      - fix/stage04o-mobile-and-rules-2026-12-28
+    paths:
+      - .github/workflows/staging-hosting-sites.yml
   workflow_dispatch:
 
 permissions:

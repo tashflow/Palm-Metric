@@ -1,0 +1,79 @@
+name: Create Staging Hosting Sites
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: palm-metric-staging-hosting-sites
+  cancel-in-progress: false
+
+jobs:
+  create-staging-sites:
+    name: Create Customer and Admin staging sites
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Authenticate to Google Cloud using GitHub OIDC
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/522581928710/locations/global/workloadIdentityPools/palm-metric-github/providers/github-actions
+          service_account: palm-metric-staging-manager@palm-metric-app.iam.gserviceaccount.com
+          token_format: access_token
+
+      - name: Create sites if they do not already exist
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          node <<'NODE'
+          const projectId = "palm-metric-staging";
+          const siteIds = [
+            "palm-metric-customer-staging",
+            "palm-metric-admin-staging"
+          ];
+          const base = `https://firebasehosting.googleapis.com/v1beta1/projects/${projectId}/sites`;
+          const headers = {
+            Authorization: `Bearer ${process.env.GOOGLE_OAUTH_ACCESS_TOKEN}`,
+            "Content-Type": "application/json"
+          };
+
+          async function request(url, options = {}) {
+            const response = await fetch(url, { ...options, headers: { ...headers, ...options.headers } });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) {
+              throw new Error(`${response.status} ${response.statusText}: ${JSON.stringify(body)}`);
+            }
+            return body;
+          }
+
+          const existing = await request(`${base}?pageSize=100`);
+          const knownIds = new Set((existing.sites || []).map(site => site.siteId));
+
+          for (const siteId of siteIds) {
+            if (knownIds.has(siteId)) {
+              console.log(`Already exists: ${siteId}`);
+              continue;
+            }
+            await request(`${base}?siteId=${encodeURIComponent(siteId)}`, {
+              method: "POST",
+              body: "{}"
+            });
+            console.log(`Created: ${siteId}`);
+          }
+
+          const verified = await request(`${base}?pageSize=100`);
+          const verifiedIds = new Set((verified.sites || []).map(site => site.siteId));
+          for (const siteId of siteIds) {
+            if (!verifiedIds.has(siteId)) {
+              throw new Error(`Verification failed: ${siteId} is not listed in Firebase Hosting.`);
+            }
+            console.log(`Verified: https://${siteId}.web.app`);
+          }
+          NODE
+
+      - name: Confirm no deployment was performed
+        run: echo "Site creation only. No Hosting content was deployed."
